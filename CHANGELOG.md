@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.10.7
+
+### 🔒 Security
+
+- **npm dependencies:** Update cross-spawn to 7.1.2 and minimatch to 11.0.11 in both lockfiles.
+- **Production image:** Use Node.js 24.23.0 LTS, apply Alpine package updates, and keep npm and npx in the build environment. Run container maintenance scripts directly with Node.js.
+
+### 🔧 Maintenance
+
+- **Frontend:** Update MapLibre GL JS to 6.21.0, Svelte to 5.60.2, SvelteKit to 3.5.2, and Vite to 8.4.2.
+- **Backend:** Include the SQLite and Redis client updates already validated on the development branch, and update Nodemailer to 10.6.4.
+- **Deployment:** Update the web service and sync worker together. This release has no database migrations.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.10.6...0.10.7)
+
 ## v0.10.6
 
 ### 🔒 Security

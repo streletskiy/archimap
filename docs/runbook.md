@@ -112,7 +112,7 @@ publish and verify `streletskiy/archimap:X.Y.Z` and `streletskiy/archimap:latest
 
 1. Start the service in normal production mode (`NODE_ENV=production`).
 2. Run one-time command in the app container:
-   - `docker compose exec archimap npm run admin:create-master -- --email=admin@example.com --password=<strong-password>`
+   - `docker compose exec archimap node --import tsx scripts/create-master-admin.ts --email=admin@example.com --password=<strong-password>`
 3. Sign in with created account and verify admin access to `/admin`.
 4. Optionally rotate password immediately after first login.
 

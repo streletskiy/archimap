@@ -77,11 +77,11 @@
 ## Dependency maintenance
 
 Both backend and frontend lockfiles are audited in CI, including development dependencies.
-Dependabot monitors both package directories. Node.js must be at least 24.22.3; the
-container pins 24.22.3 on Alpine by digest to include the November 2026 security fixes.
-Build and runtime stages use npm 12.2.3, which bundles patched versions of Undici
-(6.29.1) and ip-address (10.7.5). Native install scripts are
-approved by exact package version in the root package manifest.
+Dependabot monitors both package directories. Node.js must be at least 24.22.3.
+The container pins Node.js 24.23.0 on Alpine 3.24 by digest and installs available
+Alpine package updates when building the runtime base. Build stages use npm 12.2.3.
+The runtime image omits npm and npx. Use Node.js to run maintenance scripts in the
+container. Native install-script rules are pinned to exact package versions.
 
 The frontend overrides `deepmerge` with the MIT-licensed local copy in
 [`frontend/vendor/deepmerge`](../frontend/vendor/deepmerge/README.md). It rejects
