@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_IMAGE=node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+ARG NODE_IMAGE=node:24.23.0-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
 ARG RUNTIME_BASE_IMAGE=runtime-base
 
 FROM ${NODE_IMAGE} AS osmium-configure
@@ -70,9 +70,10 @@ RUN BUILD_SHA="${BUILD_SHA}" BUILD_DESCRIBE="${BUILD_DESCRIBE}" BUILD_LATEST_TAG
 FROM ${NODE_IMAGE} AS runtime-base
 
 WORKDIR /app
-RUN npm install --global npm@12.2.3
-
-RUN apk add --no-cache aria2 ca-certificates docker-cli sqlite-libs zlib \
+RUN rm -rf /usr/local/lib/node_modules/npm \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx \
+  && apk upgrade --no-cache \
+  && apk add --no-cache aria2 ca-certificates docker-cli sqlite-libs zlib \
     boost-program_options libbz2 libexpat libstdc++ lz4-libs
 COPY --from=osmium-build /usr/local/bin/osmium /usr/local/bin/osmium
 RUN osmium --version

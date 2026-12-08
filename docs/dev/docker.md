@@ -34,11 +34,11 @@ Reference: [`Dockerfile`](../../Dockerfile)
 5. `runtime-base`
 
 - Installs aria2, Docker CLI, certificates, and SQLite/zlib runtime libraries from Alpine.
-- Uses npm 12.2.3, which bundles Undici 6.29.1 and ip-address 10.7.5.
+- Applies available Alpine package updates and removes npm and npx from the runtime filesystem.
 
 6. `runtime`
 
-- Uses digest-pinned `node:24.22.3-alpine` with the November 2026 security fixes.
+- Uses digest-pinned `node:24.23.0-alpine3.24`.
 - Contains only runtime assets:
   - backend runtime code (`server.sveltekit.ts`, `server.ts`, `src/`, `scripts/`, `workers/`)
   - `frontend/build`
@@ -168,8 +168,8 @@ It also sets `log_autovacuum_min_duration=-1` to suppress noisy autovacuum skip 
 Pending PostgreSQL migrations are applied automatically on app startup. Manual migrations/smoke remain available in the compose network for recovery or verification:
 
 ```bash
-docker compose exec archimap npm run db:pg:migrate
-docker compose exec archimap npm run db:pg:smoke
+docker compose exec archimap node --import tsx scripts/postgres-migrate.ts
+docker compose exec archimap node --import tsx scripts/postgres-smoke.ts
 ```
 
 When an updated image contains storage-compaction PostgreSQL migrations, the first container start applies them automatically to the existing database. Expect a longer first boot and keep extra free disk space available temporarily while large tables are rebuilt.
