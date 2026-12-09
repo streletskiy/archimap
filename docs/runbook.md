@@ -62,7 +62,7 @@ publish and verify `streletskiy/archimap:X.Y.Z` and `streletskiy/archimap:latest
 ## Redis and osm2pgsql image updates
 
 These images keep their upstream application versions and apply Alpine package updates.
-Push a tag such as `redis-7.4.12-r1` or `osm2pgsql-2.2.0-r1` on the verified commit
+Push a tag such as `redis-7.4.12-r2` or `osm2pgsql-2.2.0-r2` on the verified commit
 to publish the corresponding image. Redis targets amd64 and arm64. The osm2pgsql
 image targets amd64, matching its upstream image.
 
