@@ -58,4 +58,4 @@ jobs:
           push: true
           pull: true
           provenance: false
-          tags: docker.io/streletskiy/archimap:${{ github.ref_name }}\n
+          tags: docker.io/streletskiy/archimap:${{ github.ref_name }}
