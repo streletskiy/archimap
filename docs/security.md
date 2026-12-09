@@ -77,8 +77,8 @@
 ## Dependency maintenance
 
 Both backend and frontend lockfiles are audited in CI, including development dependencies.
-Dependabot monitors both package directories. Node.js must be at least 24.22.3.
-The container pins Node.js 24.23.0 on Alpine 3.24 by digest and installs available
+Dependabot monitors both package directories. Node.js must be at least 24.24.0.
+The container pins Node.js 24.24.0 on Alpine 3.24 by digest and installs available
 Alpine package updates when building the runtime base. Build stages use npm 12.2.3.
 The runtime image omits npm and npx. Use Node.js to run maintenance scripts in the
 container. Native install-script rules are pinned to exact package versions.
