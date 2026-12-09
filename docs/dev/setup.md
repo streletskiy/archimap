@@ -3,7 +3,7 @@
 ## Local
 
 1. Install deps:
-   - use Node.js 24 LTS, version 24.22.3 or newer
+   - use Node.js 24 LTS, version 24.24.0 or newer
    - install npm 12.2.3 (`npm install --global npm@12.2.3`)
    - `npm ci`
    - `npm --prefix frontend ci`

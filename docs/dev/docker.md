@@ -38,7 +38,7 @@ Reference: [`Dockerfile`](../../Dockerfile)
 
 6. `runtime`
 
-- Uses digest-pinned `node:24.23.0-alpine3.24`.
+- Uses digest-pinned `node:24.24.0-alpine3.24`.
 - Contains only runtime assets:
   - backend runtime code (`server.sveltekit.ts`, `server.ts`, `src/`, `scripts/`, `workers/`)
   - `frontend/build`

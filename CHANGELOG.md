@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.10.8
+
+### 🔒 Security
+
+- **Production image:** Use Node.js 24.24.0 LTS, the December security release, and pin the Alpine image by digest. Local installations now require Node.js 24.24.0 or newer.
+
+### 🔧 Maintenance
+
+- **Frontend:** Update Lucide Svelte to 1.89.0, Marked to 18.4.1, and Tailwind Variants to 4.1.0.
+- **Backend:** Update Nodemailer to 10.6.6.
+- **Dependabot:** Keep Node.js types on major 24 and TypeScript on major 6 while the lint and Svelte tooling requires it.
+- **Deployment:** Update the web service and sync worker together. This release has no database migrations.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.10.7...0.10.8)
+
 ## v0.10.7
 
 ### 🔒 Security
