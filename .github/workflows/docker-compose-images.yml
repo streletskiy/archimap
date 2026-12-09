@@ -1,0 +1,61 @@
+name: Docker Compose dependency images
+
+on:
+  push:
+    tags:
+      - 'redis-[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
+      - 'osm2pgsql-[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Publish the Compose dependency image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve image and platforms
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF_NAME" in
+            redis-*)
+              echo "context=./docker/redis" >> "$GITHUB_OUTPUT"
+              echo "platforms=linux/amd64,linux/arm64" >> "$GITHUB_OUTPUT"
+              ;;
+            osm2pgsql-*)
+              echo "context=./docker/osm2pgsql" >> "$GITHUB_OUTPUT"
+              echo "platforms=linux/amd64" >> "$GITHUB_OUTPUT"
+              ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Setup QEMU
+        if: startsWith(github.ref_name, 'redis-')
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and publish the image
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ steps.image.outputs.context }}
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: true
+          pull: true
+          provenance: false
+          tags: docker.io/streletskiy/archimap:${{ github.ref_name }}\n

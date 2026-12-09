@@ -59,6 +59,20 @@ Pushing an `X.Y.Z` Git tag starts `.github/workflows/docker-release.yml`. Wait f
 publish and verify `streletskiy/archimap:X.Y.Z` and `streletskiy/archimap:latest` for both
 `linux/amd64` and `linux/arm64` before publishing the matching GitHub release.
 
+## Redis and osm2pgsql image updates
+
+These images keep their upstream application versions and apply Alpine package updates.
+Push a tag such as `redis-7.4.12-r1` or `osm2pgsql-2.2.0-r1` on the verified commit
+to publish the corresponding image. Redis targets amd64 and arm64. The osm2pgsql
+image targets amd64, matching its upstream image.
+
+Set `REDIS_IMAGE` or `OSM2PGSQL_IMAGE` to the verified digest reference and validate
+the Compose configuration. Pull the new image before the maintenance window and
+retain the old image for rollback. Recreate only the service being updated with
+its existing volumes. For Redis, verify `redis-cli PING`, AOF status, and web
+readiness. For osm2pgsql, wait for the region job queue to drain before changing
+its container, then verify `osm2pgsql --version` and sync-worker readiness.
+
 ## Manual Docker release fallback
 
 - Runtime base tag is derived from the `runtime-base` Dockerfile stage inputs, so changes to the runtime package set (including `aria2`) automatically produce a new registry tag.
