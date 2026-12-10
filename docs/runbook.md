@@ -73,6 +73,25 @@ its existing volumes. For Redis, verify `redis-cli PING`, AOF status, and web
 readiness. For osm2pgsql, wait for the region job queue to drain before changing
 its container, then verify `osm2pgsql --version` and sync-worker readiness.
 
+## PostgreSQL and Planetiler image updates
+
+Push a tag such as `postgres-16.16-r1` or `planetiler-0.11.2-r1` on the verified
+commit. The Compose image workflow publishes both amd64 and arm64. Use the
+verified digest in `POSTGRES_IMAGE` or `PLANETILER_IMAGE`.
+
+The PostgreSQL image keeps the existing PostgreSQL major, PostGIS extension
+version and Debian base. Before switching it in production, take a verified
+physical backup, start the candidate against an isolated copy, and check the
+PostGIS extension and collation versions. Review the PostgreSQL minor release
+notes for indexes that require rebuilding. Pause Archimap writers before
+recreating `db-postgres` with its existing volume, then verify the database
+and both Archimap services.
+
+For Planetiler, wait for the region queue to drain, retain the previous image
+and recreate `planetiler`. The image uses Java 25. Verify the regional tile
+integration test against the candidate and check the published PMTiles after
+the worker returns to service.
+
 ## Manual Docker release fallback
 
 - Runtime base tag is derived from the `runtime-base` Dockerfile stage inputs, so changes to the runtime package set (including `aria2`) automatically produce a new registry tag.

@@ -96,7 +96,7 @@ services:
         condition: service_started
 
   planetiler:
-    image: ghcr.io/onthegomap/planetiler:0.10.2
+    image: ${PLANETILER_IMAGE:-streletskiy/archimap:planetiler-0.11.2-r1}
     container_name: archimap-planetiler
     restart: unless-stopped
     logging: *logging
@@ -108,7 +108,7 @@ services:
       - tile-inputs:/data/tile-inputs:ro
     environment:
       XDG_CACHE_HOME: /data/cache
-      JAVA_TOOL_OPTIONS: '-Xmx1536m'
+      JAVA_TOOL_OPTIONS: '-Xmx1536m --enable-native-access=ALL-UNNAMED'
 
   osm2pgsql:
     image: ${OSM2PGSQL_IMAGE:-streletskiy/archimap:osm2pgsql-2.2.0-r2}
@@ -145,7 +145,7 @@ services:
       - redis-data:/data
 
   db-postgres:
-    image: imresamu/postgis:16-3.4-bookworm
+    image: ${POSTGRES_IMAGE:-streletskiy/archimap:postgres-16.16-r1}
     container_name: archimap-postgres
     restart: unless-stopped
     logging: *logging
