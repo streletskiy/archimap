@@ -5,6 +5,8 @@ on:
     tags:
       - 'redis-[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
       - 'osm2pgsql-[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
+      - 'postgres-[0-9]+.[0-9]+-r[0-9]+'
+      - 'planetiler-[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
 
 permissions:
   contents: read
@@ -23,8 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$GITHUB_REF_NAME" in
-            redis-*)
-              echo "context=./docker/redis" >> "$GITHUB_OUTPUT"
+            redis-*|postgres-*|planetiler-*)
+              component="${GITHUB_REF_NAME%%-*}"
+              echo "context=./docker/$component" >> "$GITHUB_OUTPUT"
               echo "platforms=linux/amd64,linux/arm64" >> "$GITHUB_OUTPUT"
               ;;
             osm2pgsql-*)
@@ -42,7 +45,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Setup QEMU
-        if: startsWith(github.ref_name, 'redis-')
+        if: contains(steps.image.outputs.platforms, 'linux/arm64')
         uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
