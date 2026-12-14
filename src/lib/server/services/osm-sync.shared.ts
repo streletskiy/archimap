@@ -452,21 +452,12 @@ function buildDesiredTagMap(currentTags: LooseRecord, candidateRows) {
   }
 
   for (const field of Object.keys(localState)) {
+    // A stored year cannot represent distinct OSM dates. Only an explicit edit may consolidate them.
+    if (field === 'year_built' && !explicitFields.has(field)) continue;
     const fieldRemovedKeys = applyFieldToTagMap(desired, field, localState[field], explicitFields.has(field));
     if (Array.isArray(fieldRemovedKeys)) {
       for (const key of fieldRemovedKeys) removedKeys.add(key);
     }
-  }
-
-  if (desired['building:year']) {
-    if (!desired['start_date']) desired['start_date'] = desired['building:year'];
-    delete desired['building:year'];
-    removedKeys.add('building:year');
-  }
-  if (desired['construction_date']) {
-    if (!desired['start_date']) desired['start_date'] = desired['construction_date'];
-    delete desired['construction_date'];
-    removedKeys.add('construction_date');
   }
 
   for (const key of Object.keys(desired)) {

@@ -915,8 +915,10 @@ test('syncCandidateToOsm writes style only to building:architecture and removes 
   assert.equal(putBodies[0].includes('k="style"'), false);
 });
 
-test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy aliases', async () => {
+async function syncRoofWithMockOsm(t, sourceTags) {
   const db = createTestDb();
+  t.after(() => db.close());
+  const tagsXml = Object.entries(sourceTags).map(([key, value]) => `<tag k="${key}" v="${value}"/>`).join('');
   db.prepare(`INSERT INTO app_general_settings (id, app_display_name, app_base_url) VALUES (1, ?, ?)`).run(
     'archimap',
     'https://archimap.local'
@@ -938,7 +940,7 @@ test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy
       }
       if (url.endsWith('/api/0.6/way/105') && (!init.method || init.method === 'GET')) {
         return createFetchResponse(
-          '<osm><way id="105" version="2" visible="true"><tag k="roof:shape" v="flat"/><tag k="roof_shape" v="flat"/><tag k="building:roof:shape" v="flat"/></way></osm>'
+          `<osm><way id="105" version="2" visible="true"><nd ref="11"/><nd ref="12"/><nd ref="11"/>${tagsXml}</way></osm>`
         );
       }
       if (url.endsWith('/api/0.6/changeset/create') && init.method === 'PUT') {
@@ -954,6 +956,7 @@ test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy
       return null;
     }
   ]);
+  t.after(restore);
 
   const service = createOsmSyncService({ db, settingsSecret: 'test-secret' });
   await service.saveSettings(
@@ -981,7 +984,7 @@ test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy
   ).run(
     'way',
     105,
-    JSON.stringify({ 'roof:shape': 'flat', roof_shape: 'flat', 'building:roof:shape': 'flat' }),
+    JSON.stringify(sourceTags),
     '2026-01-01T00:00:00Z'
   );
   db.prepare(
@@ -1004,7 +1007,7 @@ test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy
     'admin@example.com',
     'accepted',
     JSON.stringify(['roof_shape']),
-    JSON.stringify({ 'roof:shape': 'flat', roof_shape: 'flat' }),
+    JSON.stringify(sourceTags),
     '2026-01-01T00:00:00Z',
     'gabled',
     'unsynced',
@@ -1012,14 +1015,34 @@ test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy
     '2026-01-02T00:00:00Z'
   );
 
+  const candidate = await service.getSyncCandidate('way', 105);
   const result = await service.syncCandidateToOsm('way', 105, 'admin@example.com');
-  restore();
 
   assert.equal(result.ok, true);
   assert.equal(putBodies.length, 1);
-  assert.match(putBodies[0], /<tag k="roof:shape" v="gabled"\/>/);
-  assert.equal(putBodies[0].includes('k="roof_shape"'), false);
-  assert.equal(putBodies[0].includes('k="building:roof:shape"'), false);
+  return { candidate, summary: result.summary, body: putBodies[0] };
+}
+
+test('syncCandidateToOsm writes roof shape only to roof:shape and removes legacy aliases', async (t) => {
+  const { body } = await syncRoofWithMockOsm(t, {
+    'roof:shape': 'flat',
+    roof_shape: 'flat',
+    'building:roof:shape': 'flat'
+  });
+  assert.match(body, /<tag k="roof:shape" v="gabled"\/>/);
+  assert.equal(body.includes('k="roof_shape"'), false);
+  assert.equal(body.includes('k="building:roof:shape"'), false);
+});
+
+test('a roof-only sync preserves distinct start and construction dates in the preview and XML', async (t) => {
+  const source = { start_date: '1924', construction_date: '1880', 'roof:shape': 'flat' };
+  const { candidate, summary, body } = await syncRoofWithMockOsm(t, source);
+
+  assert.deepEqual(summary.changedFields, ['roof:shape']);
+  assert.deepEqual(candidate.desiredTags, { ...source, 'roof:shape': 'gabled' });
+  assert.match(body, /<tag k="start_date" v="1924"\/>/);
+  assert.match(body, /<tag k="construction_date" v="1880"\/>/);
+  assert.match(body, /<tag k="roof:shape" v="gabled"\/>/);
 });
 
 test('syncCandidateToOsm writes colour and architect only to modern tags and removes legacy aliases', async () => {

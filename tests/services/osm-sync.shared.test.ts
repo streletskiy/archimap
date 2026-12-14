@@ -133,6 +133,32 @@ test('buildDesiredTagMap writes roof:shape and removes legacy roof aliases', asy
   assert.ok(removedKeys.includes('building:roof:shape'));
 });
 
+test('buildDesiredTagMap ignores a stored year when only the roof was edited', async () => {
+  const { buildDesiredTagMap } = await loadModule();
+  const dates = { 'building:year': '1901', construction_date: '1880', year_built: '1900' };
+  const row = { local_roof_shape: 'gabled', local_year_built: 1924, edited_fields_json: '["roof_shape"]' };
+
+  for (const source of [dates, { ...dates, start_date: '1920' }]) {
+    const { desired, removedKeys } = buildDesiredTagMap(source, [row]);
+    assert.deepEqual(desired, { ...source, 'roof:shape': 'gabled' });
+    assert.deepEqual(removedKeys.filter((key) => key in source), []);
+  }
+});
+
+test('buildDesiredTagMap still normalizes and clears explicitly edited years', async () => {
+  const { buildDesiredTagMap } = await loadModule();
+  const source = { start_date: '1924', construction_date: '1880', 'building:year': '1901', year_built: '1900' };
+  const edit = { edited_fields_json: '["year_built"]' };
+
+  const updated = buildDesiredTagMap(source, [{ ...edit, local_year_built: 1930 }]);
+  assert.deepEqual(updated.desired, { start_date: '1930' });
+  assert.deepEqual(updated.removedKeys.sort(), ['building:year', 'construction_date', 'year_built']);
+
+  const cleared = buildDesiredTagMap(source, [{ ...edit, local_year_built: null }]);
+  assert.deepEqual(cleared.desired, {});
+  assert.deepEqual(cleared.removedKeys.sort(), Object.keys(source).sort());
+});
+
 test('createPkceChallenge matches the RFC 7636 S256 example', async () => {
   const { createPkceChallenge } = await loadModule();
 
