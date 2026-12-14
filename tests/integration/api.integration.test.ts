@@ -610,7 +610,10 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
             JSON.stringify({
               building: 'yes',
               'building:part': 'apartments',
-              name: 'Integration test mixed building'
+              name: 'Integration test mixed building',
+              start_date: '1924',
+              construction_date: '1880',
+              'roof:shape': 'flat'
             }),
             JSON.stringify({
               type: 'Polygon',
@@ -883,6 +886,30 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
       assert.equal(publicOverridesAfterDelete.status, 200);
       const publicOverridesAfterDeleteBody = await publicOverridesAfterDelete.json();
       assert.deepEqual(publicOverridesAfterDeleteBody?.items, []);
+    });
+
+    await t.test('admin OSM preview keeps both dates after accepting a roof-only edit', async () => {
+      const headers = { 'content-type': 'application/json', 'x-csrf-token': csrfToken };
+      const edit = await callApi('/api/building-info', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ osmType: 'way', osmId: 103, roofShape: 'gabled', editedFields: ['roofShape'] })
+      });
+      assert.equal(edit.status, 200);
+      const { editId } = await edit.json();
+      const merge = await callApi(`/api/admin/building-edits/${editId}/merge`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ fields: ['roof_shape'] })
+      });
+      assert.equal(merge.status, 200);
+
+      const preview = await callApi('/api/admin/osm-sync/candidates/way/103');
+      assert.equal(preview.status, 200);
+      const { item } = await preview.json();
+      assert.equal(item.currentContourTags.start_date, '1924');
+      assert.equal(item.currentContourTags.construction_date, '1880');
+      assert.deepEqual(item.desiredTags, { ...item.currentContourTags, 'roof:shape': 'gabled' });
     });
 
     await t.test('admin data settings endpoints support create/rename/delete flow for regions', async () => {

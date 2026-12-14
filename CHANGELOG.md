@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.9
+
+### 🐛 Bug fixes
+
+- **OSM synchronization:** Preserve existing date tags when editing unrelated fields. Changing or clearing the construction year explicitly still updates the date tags.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.10.8...0.10.9)
+
 ## v0.10.8
 
 ### 🔒 Security
