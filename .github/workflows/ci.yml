@@ -44,9 +44,23 @@ jobs:
         run: npm run lint
 
       - name: Audit backend and frontend dependencies
+        shell: bash
         run: |
-          npm audit
-          npm --prefix frontend audit
+          audit() {
+            local log="$RUNNER_TEMP/npm-audit.log"
+            for attempt in 1 2 3; do
+              if npm "$@" audit 2>&1 | tee "$log"; then
+                return 0
+              fi
+              # Retry registry failures only. A vulnerability report fails immediately.
+              if [[ "$attempt" == 3 ]] || ! grep -Eq '^npm warn audit (403|429|5[0-9]{2}|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b' "$log"; then
+                return 1
+              fi
+              sleep "$((attempt * 10))"
+            done
+          }
+          audit
+          audit --prefix frontend
 
       - name: Tests
         run: npm test

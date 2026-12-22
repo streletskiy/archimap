@@ -62,7 +62,7 @@ publish and verify `streletskiy/archimap:X.Y.Z` and `streletskiy/archimap:latest
 ## Redis and osm2pgsql image updates
 
 These images keep their upstream application versions and apply Alpine package updates.
-Push a tag such as `redis-7.4.12-r2` or `osm2pgsql-2.2.0-r2` on the verified commit
+Push a tag such as `redis-7.4.12-r3` or `osm2pgsql-2.2.0-r3` on the verified commit
 to publish the corresponding image. Redis targets amd64 and arm64. The osm2pgsql
 image targets amd64, matching its upstream image.
 
@@ -75,7 +75,7 @@ its container, then verify `osm2pgsql --version` and sync-worker readiness.
 
 ## PostgreSQL and Planetiler image updates
 
-Push a tag such as `postgres-16.16-r1` or `planetiler-0.11.2-r1` on the verified
+Push a tag such as `postgres-16.16-r2` or `planetiler-0.11.2-r2` on the verified
 commit. The Compose image workflow publishes both amd64 and arm64. Use the
 verified digest in `POSTGRES_IMAGE` or `PLANETILER_IMAGE`.
 

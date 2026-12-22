@@ -741,14 +741,18 @@ test('buildPmtilesFromGeojson reports a single build stage to progress listeners
       onShardProgress(event) {
         progressEvents.push(event);
       },
-      env: {
-        ...process.env,
-        PLANETILER_BIN: process.execPath
+      env: { PLANETILER_BIN: 'planetiler' },
+      spawnSyncRef(exe, args) {
+        assert.equal(exe, 'planetiler');
+        if (args[0] !== '--version') {
+          const output = args.find((arg) => arg.startsWith('--output='));
+          fs.writeFileSync(output.slice('--output='.length), 'tile data');
+        }
+        return { status: 0 };
       }
-    }).catch((error) => {
-      assert.match(String(error.message || error), /failed with exit code|Cannot find module|Unknown option/);
     });
 
+    assert.equal(fs.readFileSync(outputPath, 'utf8'), 'tile data');
     assert.equal(progressEvents.length, 1);
     assert.equal(progressEvents[0].stage, 'build');
     assert.equal(progressEvents[0].detail, 'planetiler (single pass)');

@@ -73,7 +73,7 @@ WORKDIR /app
 RUN rm -rf /usr/local/lib/node_modules/npm \
   && rm -f /usr/local/bin/npm /usr/local/bin/npx \
   && apk upgrade --no-cache \
-  && apk add --no-cache aria2 ca-certificates docker-cli sqlite-libs zlib \
+  && apk add --no-cache aria2 'busybox>=1.37.0-r35' ca-certificates docker-cli 'sqlite-libs>=3.54.1-r1' zlib \
     boost-program_options libbz2 libexpat libstdc++ lz4-libs
 COPY --from=osmium-build /usr/local/bin/osmium /usr/local/bin/osmium
 RUN osmium --version

@@ -3,6 +3,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { hasCdnReference } = require('../../scripts/cdn-references');
 const {
   buildCspDirectives,
   serializeCspDirectives,
@@ -32,6 +33,14 @@ async function loadHooksServerModule() {
   const modulePath = path.join(process.cwd(), 'frontend', 'src', 'hooks.server.ts');
   return import(`${pathToFileURL(modulePath).href}?v=${(hooksServerImportCounter += 1)}`);
 }
+
+test('CDN checks distinguish external hosts from hashes and local asset paths', () => {
+  assert.equal(hasCdnReference('<script nonce="abCdN42" src="/_app/immutable/chunks/qCdn9.js"></script>'), false);
+  assert.equal(hasCdnReference('<link href="https://example.org/cdn/style.css">'), false);
+  assert.equal(hasCdnReference('<script src="https://cdn.jsdelivr.net/npm/example"></script>'), true);
+  assert.equal(hasCdnReference("<script src='//UNPKG.com/example'></script>"), true);
+  assert.equal(hasCdnReference('<style>@import url(https://fonts.googleapis.com/css);</style>'), true);
+});
 
 test('csp prod profile has no unsafe-inline', () => {
   const directives = buildCspDirectives({

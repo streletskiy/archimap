@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const { hasCdnReference } = require('./cdn-references');
 const { buildCspDirectives, serializeCspDirectives } = require('../src/lib/server/infra/csp.infra');
 
 const TEST_PORT = 3920 + Math.floor(Math.random() * 120);
@@ -81,7 +82,7 @@ async function main() {
     }
 
     const html = await response.text();
-    if (/cdn|unpkg|cdnjs|fonts\.googleapis/i.test(html)) {
+    if (hasCdnReference(html)) {
       throw new Error('Rendered HTML contains CDN references');
     }
     console.log('CSP/security checks passed');

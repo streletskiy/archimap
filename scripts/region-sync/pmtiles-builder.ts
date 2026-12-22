@@ -114,7 +114,7 @@ async function summarizeImportRows(importPath, options: LooseRecord = {}) {
   };
 }
 
-function runPlanetilerForRegion({ region, inputPath, outputPath, env, sharedTileInput }: LooseRecord) {
+function runPlanetilerForRegion({ region, inputPath, outputPath, env, sharedTileInput, spawnSyncRef }: LooseRecord) {
   return runPlanetilerBuild({
     inputPath,
     outputPath,
@@ -125,6 +125,7 @@ function runPlanetilerForRegion({ region, inputPath, outputPath, env, sharedTile
     attributeKeys: REGION_PMTILES_ATTRIBUTE_KEYS,
     includeFeatureId: true,
     sharedTileInput,
+    spawnSyncRef,
     env
   });
 }
@@ -135,6 +136,7 @@ async function buildPmtilesFromGeojson({
   outputPath,
   onShardProgress = null,
   sharedTileInput = false,
+  spawnSyncRef,
   env = process.env
 }: LooseRecord) {
   if (typeof onShardProgress === 'function') {
@@ -154,6 +156,7 @@ async function buildPmtilesFromGeojson({
     inputPath: geojsonPath,
     outputPath,
     sharedTileInput,
+    spawnSyncRef,
     env
   });
 
