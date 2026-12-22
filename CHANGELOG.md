@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.10.10
+
+### 🧪 Tests
+
+- Check CDN hostnames in rendered URLs so random asset hashes and nonces cannot trip the security checks.
+- Verify tile build progress with a successful simulated Planetiler run. Retry transient npm registry errors while keeping audit findings blocking.
+
+### 🔧 Maintenance
+
+- Update Svelte, SvelteKit, Vite, MapLibre GL, Marked, Nodemailer, Playwright and the lint toolchain.
+- Refresh system packages in the application and Compose images. PostgreSQL, PostGIS, Redis, osm2pgsql and Planetiler retain their existing application versions. No database migrations are required.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.10.9...0.10.10)
+
 ## v0.10.9
 
 ### 🐛 Bug fixes

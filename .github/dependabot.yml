@@ -11,7 +11,7 @@ updates:
       # Keep Node.js types aligned with the supported runtime major.
       - dependency-name: '@types/node'
         versions: ['>=25']
-      # svelte-check and typescript-eslint currently require TypeScript 6 or earlier.
+      # typescript-eslint currently requires TypeScript below 6.1.
       - dependency-name: typescript
         versions: ['>=7']
     commit-message:

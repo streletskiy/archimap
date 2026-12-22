@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const { pickIntegrationPort } = require('./test-ports');
+const { hasCdnReference } = require('../../scripts/cdn-references');
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -184,7 +185,7 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
       assert.equal(/\bstyle-src\s[^;]*unsafe-inline/.test(csp), false);
       assert.equal(mainPage.headers.get('x-content-type-options'), 'nosniff');
       const html = await mainPage.text();
-      assert.equal(/cdn|unpkg|cdnjs|fonts\.googleapis/i.test(html), false);
+      assert.equal(hasCdnReference(html), false);
 
       const appConfig = await callApi('/app-config.js');
       assert.equal(appConfig.status, 200);

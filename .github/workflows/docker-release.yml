@@ -71,7 +71,7 @@ jobs:
             --planetiler-version "$PLANETILER_VERSION" \
             --dockerfile Dockerfile)"
           build_sha="$(git rev-parse --short HEAD | tr '[:upper:]' '[:lower:]')"
-          build_describe="$(git describe --tags --always --dirty)"
+          build_describe="$(git describe --tags --match "$version" --exact-match HEAD)"
 
           {
             echo "version=$version"
