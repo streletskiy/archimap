@@ -201,6 +201,24 @@ test('mapLabelsVisible defaults to true when no stored preference', async () => 
   }
 });
 
+test('building colours default to enabled and persist independently of 3D mode', async () => {
+  const storage = createStorage({});
+  const restore = setBrowserStorage(storage);
+  try {
+    const { mapBuildingColorsEnabled, setMapBuildingColorsEnabled, syncMapVisibilityFromStorage } = await loadMapStoreModule();
+    let enabled = null;
+    const unsubscribe = mapBuildingColorsEnabled.subscribe(value => { enabled = value; });
+    assert.equal(enabled, true);
+    setMapBuildingColorsEnabled(false);
+    assert.equal(storage.getItem('archimap-map-building-colors-enabled'), '0');
+    syncMapVisibilityFromStorage();
+    assert.equal(enabled, false);
+    unsubscribe();
+  } finally {
+    restore();
+  }
+});
+
 test('mapBuildingPartsVisible reads persisted value and writes back to storage', async () => {
   const storage = createStorage({
     [MAP_BUILDING_PARTS_VISIBLE_STORAGE_KEY]: '0'

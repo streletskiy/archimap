@@ -19,6 +19,7 @@
   import { FILTER_FALLBACK_MARKER_MAX_ZOOM } from '$lib/services/map/filter-fallback-marker-utils';
   import {
     syncBaseLabelLayerOrder,
+    preserveBuildingLayers,
     bringSearchResultsLayersToFront,
     applyLabelLayerVisibility as applyMapLabelLayerVisibility
   } from '$lib/services/map/map-layer-utils';
@@ -96,6 +97,7 @@
     lastMapCamera,
     mapFocusRequest,
     mapLabelsVisible,
+    mapBuildingColorsEnabled,
     mapBuildings3dEnabled,
     mapBuildingPartsVisible,
     mapZoom,
@@ -553,6 +555,7 @@
     applyBuildingThemePaintToLayers({
       map,
       theme,
+      colorsEnabled: $mapBuildingColorsEnabled,
       extrusionLayerIds: getCurrentBuildingsExtrusionLayerIds(activeRegions),
       fillLayerIds: getCurrentBuildingsFillLayerIds(activeRegions),
       lineLayerIds: getCurrentBuildingsLineLayerIds(activeRegions),
@@ -707,7 +710,7 @@
       });
       if (!map || requestSeq !== mapStyleRequestSeq) return;
       currentMapStyleSignature = nextStyleSignature;
-      map.setStyle(nextStyle);
+      map.setStyle(nextStyle, { transformStyle: preserveBuildingLayers });
       restoreCustomLayersAfterStyleChange();
     } catch {
       if (requestSeq === mapStyleRequestSeq) {
@@ -1026,6 +1029,9 @@
       }
       map.easeTo(nextCamera);
     }
+  });
+  $effect.pre(() => {
+    if (map) applyBuildingThemePaint(getCurrentTheme());
   });
   $effect.pre(() => {
     if (map) {

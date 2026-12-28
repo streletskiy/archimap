@@ -289,7 +289,13 @@ test('both tile exports inherit missing roof tags without changing part heights 
   assert.equal(part.render_roof_color, '#ff0000');
   assert.equal(part.render_height_m, 9.6);
   assert.equal(part.render_roof_height_m, undefined);
-  assert.equal(part.render_facade_color, undefined);
+  assert.equal(part.render_facade_color, '#ffff00');
+  const ownShape = read({ 'roof:shape': 'gabled', 'building:color': 'blue' });
+  assert.equal(ownShape.render_facade_color, '#0000ff');
+  assert.equal(ownShape.render_roof_color, '#ff0000');
+  assert.equal(ownShape.render_roof_dark_color, '#ff0000');
+  assert.equal(ownShape.render_roof_angle, undefined);
+  assert.equal(read({ 'roof:shape': 'flat' }).render_roof_color, '#ff0000');
   assert.equal(read({ 'roof:shape': 'flat' }).render_roof_shape, undefined);
   assert.equal(read({ 'roof:colour': 'green' }).render_roof_color, '#008000');
   assert.equal(read({ 'building:roof:shape': 'dome' }).render_roof_angle, undefined);

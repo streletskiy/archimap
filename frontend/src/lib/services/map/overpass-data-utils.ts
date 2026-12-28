@@ -635,7 +635,7 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
     properties[BUILDING_HIDE_BASE_WHEN_PARTS_PROPERTY] = 1;
     for (const part of containedParts) {
       const props = normalizedFeatures[part.index].properties;
-      if (part.parent === null || !props?.source_tags || props.render_roof_shape) continue;
+      if (part.parent === null || !props?.source_tags) continue;
       const outside = buildDifferenceGeometry(part.geometry, [building.feature?.geometry]);
       if (!outside.ok) part.parent = null;
       else if (!outside.geometry) {
@@ -673,7 +673,7 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
       false,
       part.parent
     );
-    if (appearance.render_roof_shape) {
+    if (appearance.render_roof_shape || appearance.render_facade_color || appearance.render_roof_color) {
       normalizedFeatures[part.index] = { ...feature, properties: { ...props, ...appearance } };
     }
   }

@@ -273,6 +273,23 @@ test('only a single covering outline supplies a missing roof without modifying t
   assert.equal(roof(building), undefined);
 });
 
+test('part colours are inherited independently of shape, only from a single covering building', async () => {
+  const { applyBuildingPartBaseSuppression } = await loadOverpassDataUtils();
+  const building = rectangleFeature(1, 'building', 0, 0, 5, 5);
+  building.properties.source_tags = { 'building:colour': 'yellow', 'building:roof:color': 'green' };
+  const part = rectangleFeature(2, 'building_part', 0, 0, 2, 2);
+  const paint = (...features) => applyBuildingPartBaseSuppression([...features, part]).find(f => f.id === 2).properties;
+  part.properties.source_tags = { 'roof:shape': 'flat' };
+  assert.equal(paint(building).render_facade_color, '#ffff00');
+  assert.equal(paint(building).render_roof_color, '#008000');
+  assert.equal(paint(building, rectangleFeature(3, 'building', -1, -1, 4, 4)).render_facade_color, undefined);
+  part.properties.source_tags = { 'roof:shape': 'gabled', 'roof:color': 'red' };
+  part.properties.render_roof_shape = 'gabled';
+  assert.equal(paint(building).render_facade_color, '#ffff00');
+  assert.equal(paint(building).render_roof_color, '#ff0000');
+  assert.equal(part.properties.render_facade_color, undefined);
+});
+
 test('applyBuildingPartBaseSuppression marks parent buildings that contain building parts', async () => {
   const { applyBuildingPartBaseSuppression } = await loadOverpassDataUtils();
 
