@@ -8,6 +8,7 @@ import {
 } from './map-layer-utils.js';
 import { buildBuildingExtrusionBaseExpression, buildBuildingExtrusionHeightExpression } from './map-3d-utils.js';
 import { EMPTY_LAYER_FILTER } from '../../components/map/filter-highlight-utils.js';
+import { removeBuildingRoofs, setRoofTheme, syncBuildingRoofs } from './building-roofs.js';
 
 export const BUILDING_RENDERER_KIND = 'maplibre-extrusion';
 
@@ -50,12 +51,25 @@ function ensureLayerVisibility(map, layerId, visibility) {
   map.setLayoutProperty(layerId, 'visibility', visibility);
 }
 
+function facadeColor(fallback: string) {
+  return ['to-color', ['get', 'render_facade_color'], fallback];
+}
+
+// ROOF_STATE from the lazy-loaded maplibre-landmarks package. It is absent
+// until a roof is ready and cleared again on zoom-out or layer removal.
+const roofCut = ['coalesce', ['feature-state', 'landmarks:roof'], 0];
+
+function buildingTop() {
+  const original = buildBuildingExtrusionHeightExpression();
+  return ['case', ['>', roofCut, 0], ['coalesce', ['get', 'render_roof_top_m'], original], original];
+}
+
 function buildBuildingExtrusionPaint(buildingPaint) {
   return {
-    'fill-extrusion-color': buildingPaint.fillColor,
+    'fill-extrusion-color': facadeColor(buildingPaint.fillColor),
     'fill-extrusion-opacity': buildingPaint.fillOpacity,
     'fill-extrusion-base': buildBuildingExtrusionBaseExpression(),
-    'fill-extrusion-height': buildBuildingExtrusionHeightExpression(),
+    'fill-extrusion-height': buildingTop(),
     'fill-extrusion-vertical-gradient': false
   };
 }
@@ -65,7 +79,8 @@ function buildOverlayExtrusionPaint(color = 'transparent', opacity = 0) {
     'fill-extrusion-color': color,
     'fill-extrusion-opacity': opacity,
     'fill-extrusion-base': buildBuildingExtrusionBaseExpression(),
-    'fill-extrusion-height': buildBuildingExtrusionHeightExpression(),
+    // The plugin wraps the main walls only. Keep selection and hover at the eaves too.
+    'fill-extrusion-height': ['max', 0, ['-', buildingTop(), roofCut]],
     'fill-extrusion-vertical-gradient': false
   };
 }
@@ -96,6 +111,7 @@ export function applyBuildingThemePaint({
 }) {
   if (!map) return;
   const paint = getBuildingThemePaint(theme);
+  setRoofTheme(map, paint.fillColor);
   const hoverPaint = getBuildingHoverThemePaint(theme);
   for (const layerId of [...new Set([...fillLayerIds, ...partFillLayerIds])]) {
     if (!map.getLayer(layerId)) continue;
@@ -104,7 +120,7 @@ export function applyBuildingThemePaint({
   }
   for (const layerId of [...new Set([...extrusionLayerIds, ...partExtrusionLayerIds])]) {
     if (!map.getLayer(layerId)) continue;
-    map.setPaintProperty(layerId, 'fill-extrusion-color', paint.fillColor);
+    map.setPaintProperty(layerId, 'fill-extrusion-color', facadeColor(paint.fillColor));
     map.setPaintProperty(layerId, 'fill-extrusion-opacity', paint.fillOpacity);
   }
   for (const layerId of [...new Set([...lineLayerIds, ...partLineLayerIds])]) {
@@ -533,6 +549,8 @@ export function ensureOverpassBuildingSourceAndLayers({
   ensureLayerVisibility(map, selectedExtrusionLayerId, visible && buildings3dEnabled ? 'visible' : 'none');
   ensureLayerVisibility(map, selectedFillLayerId, visible && !buildings3dEnabled ? 'visible' : 'none');
   ensureLayerVisibility(map, selectedLineLayerId, visible && !buildings3dEnabled ? 'visible' : 'none');
+  setRoofTheme(map, buildingPaint.fillColor);
+  syncBuildingRoofs(map, extrusionLayerId, visible && buildings3dEnabled);
 }
 
 export function ensureRegionBuildingSourceAndLayers({
@@ -928,10 +946,13 @@ export function ensureRegionBuildingSourceAndLayers({
   ensureLayerVisibility(map, selectedExtrusionLayerId, buildings3dEnabled ? 'visible' : 'none');
   ensureLayerVisibility(map, selectedFillLayerId, !buildings3dEnabled ? 'visible' : 'none');
   ensureLayerVisibility(map, selectedLineLayerId, !buildings3dEnabled ? 'visible' : 'none');
+  setRoofTheme(map, buildingPaint.fillColor);
+  syncBuildingRoofs(map, extrusionLayerId, buildings3dEnabled);
 }
 
 export function removeRegionBuildingSourceAndLayers(map, regionId) {
   if (!map) return;
+  removeBuildingRoofs(map, buildRegionSourceId(regionId));
   const layerIds = [
     buildRegionLayerId(regionId, 'selected-line'),
     buildRegionLayerId(regionId, 'selected-fill'),
@@ -1015,6 +1036,7 @@ export function applyBuildingPartsLayerVisibility({
   for (const layerId of [...new Set([...extrusionLayerIds])]) {
     if (!map.getLayer(layerId)) continue;
     map.setLayoutProperty(layerId, 'visibility', baseExtrusionVisibility);
+    syncBuildingRoofs(map, layerId, baseExtrusionVisibility === 'visible');
   }
   for (const layerId of [...new Set([...lineLayerIds])]) {
     if (!map.getLayer(layerId)) continue;

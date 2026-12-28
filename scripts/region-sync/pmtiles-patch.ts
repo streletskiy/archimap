@@ -29,6 +29,7 @@ const HEADER_FIELDS = [
   'numTileContents'
 ];
 const KNOWN_FIELDS = {
+  ...require('../../src/lib/shared/building-appearance').APPEARANCE_FIELDS,
   feature_kind: 'String',
   filter_levels: 'String',
   filter_levels_num: 'Number',

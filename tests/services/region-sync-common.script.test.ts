@@ -269,6 +269,50 @@ test('formatGeojsonFeatureLine preserves geometry json and encoded OSM feature i
   );
 });
 
+test('both tile exports preserve wall heights and only style tagged features and visible roofs', () => {
+  const polygon = '{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}';
+  const tags = JSON.stringify({
+    'building:levels': '3', 'building:colour': 'firebrick', 'roof:shape': 'pyramidal',
+    'roof:height': '12 m', 'roof:colour': 'green'
+  });
+  const read = (kind, hidden, value = tags) =>
+    JSON.parse(formatGeojsonFeatureLine('way', 10, polygon, value, kind, hidden)).properties;
+  const tower = read('building_part', 0);
+  assert.deepEqual(tower, JSON.parse(
+    formatRenderedGeojsonFeatureLine('way', 10, polygon, 'building_part', 9.6, 0, 0, tags)
+  ).properties);
+  assert.equal(tower.render_height_m, 9.6);
+  assert.equal(tower.render_roof_top_m, 21.6);
+  assert.equal(tower.render_roof_color, '#008000');
+  assert.equal(tower.render_facade_color, '#b22222');
+  assert.equal(read('building', 1).render_roof_shape, undefined);
+  assert.equal(read('building_remainder', 0).render_roof_shape, undefined);
+  assert.equal(read('building', 0, '{"building:material":"brick","roof:material":"tiles"}').render_roof_shape, undefined);
+  assert.equal(read('building', 0, '{"building:colour":"badvalue"}').render_facade_color, undefined);
+  const flat = read('building', 0, '{"roof:shape":"flat","roof:colour":"#637985"}');
+  assert.equal(flat.render_roof_color, '#637985');
+  assert.equal(flat.render_roof_shape, undefined);
+  assert.equal(read('building', 0, '{"roof:shape":"unknown"}').render_roof_shape, undefined);
+  const uncoloured = read('building', 0, '{"roof:shape":"gabled"}');
+  assert.equal(uncoloured.render_roof_color, '#d3d3d1');
+  assert.equal(uncoloured.render_roof_dark_color, '#64748b');
+  const explicit = read('building', 0, JSON.stringify({ ...JSON.parse(tags), height: '20' }));
+  assert.equal(explicit.render_roof_top_m, 20);
+  assert.equal(explicit.render_roof_floors, undefined);
+
+  // The upper part starts on floor five and ends at six. Older database
+  // snapshots stored 35.2 m for this part. Both export paths must agree.
+  const raisedTags = JSON.stringify({ 'building:levels': '6', 'building:min_level': '5', 'roof:shape': 'hipped' });
+  const upper = read('building_part', 0, raisedTags);
+  assert.deepEqual(upper, JSON.parse(
+    formatRenderedGeojsonFeatureLine('way', 10, polygon, 'building_part', 35.2, 16, 0, raisedTags)
+  ).properties);
+  assert.equal(upper.render_min_height_m, 16);
+  assert.equal(upper.render_height_m, 19.2);
+  assert.equal(upper.render_roof_top_m, undefined);
+  assert.equal(upper.render_roof_floors * 3, 19.2);
+});
+
 test('formatGeojsonFeatureLine derives building_part feature kind from tags json', () => {
   const line = formatGeojsonFeatureLine(
     'way',
@@ -368,7 +412,7 @@ test('buildFeature3dPropertiesFromTagsJson derives top and base height from leve
   const properties = buildFeature3dPropertiesFromTagsJson('{"building:levels":"5","min_level":"2","min_height":"5.5"}');
 
   assert.deepEqual(properties, {
-    render_height_m: 22.4,
+    render_height_m: 16,
     render_min_height_m: 6.4
   });
 });
