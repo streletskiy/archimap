@@ -2,11 +2,15 @@
   import { Badge as PrimitiveBadge } from '$lib/components/ui/badge';
   import { cn } from '$lib/utils/ui.js';
 
-  export let variant = 'default';
-  export let href = undefined;
-  export let className = '';
+  let {
+    variant = 'default',
+    href = undefined,
+    className = '',
+    children,
+    ...rest
+  } = $props();
 
-  $: variantClassName = {
+  let variantClassName = $derived({
     default: '',
     accent: 'ui-badge--accent',
     secondary: 'ui-badge--secondary',
@@ -15,14 +19,14 @@
     info: 'ui-badge--info',
     success: 'ui-badge--success',
     outline: 'ui-badge--outline'
-  }[variant] || '';
+  }[variant] || '');
 </script>
 
 <PrimitiveBadge
   {href}
   variant="default"
   class={cn(variantClassName, className)}
-  {...$$restProps}
+  {...rest}
 >
-  <slot />
+  {@render children?.()}
 </PrimitiveBadge>

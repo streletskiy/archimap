@@ -10,14 +10,12 @@
   import { loadMapRuntime } from '$lib/services/map-runtime';
   import { focusMapOnGeometry } from '$lib/utils/map-geometry';
 
-  export let selectedFeature = null;
-  export let loading = false;
-  export let loadingText = '';
+  let { selectedFeature = null, loading = false, loadingText = '' } = $props();
 
   const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection', features: [] };
 
-  let mapEl;
-  let map = null;
+  let mapEl = $state();
+  let map = $state.raw(null);
   let maplibregl = null;
   let mapRuntimePromise = null;
   let mapInitNonce = 0;
@@ -168,12 +166,14 @@
     map = null;
   }
 
-  $: if (map && map.getSource('edit-detail-building')) {
-    const data = normalizeFeatureData(selectedFeature);
-    applySelectedFeature({
-      focus: Boolean(getPrimaryGeometry(data))
-    });
-  }
+  $effect.pre(() => {
+    if (map && map.getSource('edit-detail-building')) {
+      const data = normalizeFeatureData(selectedFeature);
+      applySelectedFeature({
+        focus: Boolean(getPrimaryGeometry(data))
+      });
+    }
+  });
 
   onMount(() => {
     void ensureMap();

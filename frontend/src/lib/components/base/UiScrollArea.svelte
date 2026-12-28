@@ -2,13 +2,17 @@
   import { ScrollArea as PrimitiveScrollArea } from '$lib/components/ui/scroll-area';
   import { cn } from '$lib/utils/ui.js';
 
-  export let ref = null;
-  export let viewportRef = null;
-  export let orientation = 'vertical';
-  export let className = '';
-  export let contentClassName = '';
-  export let scrollbarXClassName = '';
-  export let scrollbarYClassName = '';
+  let {
+    ref = $bindable(null),
+    viewportRef = $bindable(null),
+    orientation = 'vertical',
+    className = '',
+    contentClassName = '',
+    scrollbarXClassName = '',
+    scrollbarYClassName = '',
+    children,
+    ...rest
+  } = $props();
 </script>
 
 <PrimitiveScrollArea
@@ -18,9 +22,9 @@
   class={cn('relative flex flex-col min-h-0 min-w-0 overflow-hidden rounded-[inherit]', className)}
   scrollbarXClasses={scrollbarXClassName}
   scrollbarYClasses={scrollbarYClassName}
-  {...$$restProps}
+  {...rest}
 >
   <div class={cn('min-w-full', contentClassName)}>
-    <slot />
+    {@render children?.()}
   </div>
 </PrimitiveScrollArea>

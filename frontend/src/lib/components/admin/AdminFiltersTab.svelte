@@ -5,10 +5,9 @@
   import AdminFilterPresetsSection from './AdminFilterPresetsSection.svelte';
   import AdminFilterTagsSection from './AdminFilterTagsSection.svelte';
 
-  export let controller;
-  export let isMasterAdmin = false;
+  let { controller, isMasterAdmin = false } = $props();
 
-  const dataStatus = controller.dataStatus;
+  const dataStatus = $derived(controller.dataStatus);
 
   onMount(() => {
     if (!isMasterAdmin) return;

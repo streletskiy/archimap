@@ -5,18 +5,20 @@
 
   import { UiBadge, UiButton, UiCheckbox, UiTableCell, UiTableRow } from '$lib/components/base';
 
-  export let candidate = null;
-  export let archived = false;
-  export let isMasterAdmin = false;
-  export let selected = false;
-  export let syncable = false;
-  export let syncBusy = false;
-  export let onOpen = () => {};
-  export let onSync = () => {};
-  export let onToggleSelection = () => {};
+  let {
+    candidate = null,
+    archived = false,
+    isMasterAdmin = false,
+    selected = false,
+    syncable = false,
+    syncBusy = false,
+    onOpen = () => {},
+    onSync = () => {},
+    onToggleSelection = () => {}
+  } = $props();
 
-  let candidateAddress;
-  let changeCounters;
+  let candidateAddress = $derived(getCandidateAddress(candidate));
+  let changeCounters = $derived(getChangeCounters(candidate?.changes));
 
   function statusVariant(status) {
     const normalized = String(status || 'unsynced').trim().toLowerCase();
@@ -69,9 +71,6 @@
       modified
     };
   }
-
-  $: candidateAddress = getCandidateAddress(candidate);
-  $: changeCounters = getChangeCounters(candidate?.changes);
 </script>
 
 {#if archived}

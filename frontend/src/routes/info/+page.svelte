@@ -14,17 +14,8 @@
 
   const page = createPageStore();
 
-  let activeTab = resolveInfoTabFromUrl(get(page).url);
+  let activeTab = $state(resolveInfoTabFromUrl(get(page).url));
   let infoUrlSyncBusy = false;
-  let agreementHtml;
-  let privacyHtml;
-  let lastHandledTab;
-  let infoTabInitialized = false;
-  $: infoTabs = [
-    { value: 'about', label: $t('info.tabAbout') },
-    { value: 'agreement', label: $t('info.tabAgreement') },
-    { value: 'privacy', label: $t('info.tabPrivacy') }
-  ];
 
   marked.setOptions({
     gfm: true,
@@ -34,17 +25,8 @@
   function markdownToHtml(markdown) {
     return marked.parse(String(markdown || ''));
   }
-  agreementHtml = markdownToHtml(agreementMarkdownSource);
-  privacyHtml = markdownToHtml(privacyMarkdownSource);
-  $: if (!infoTabInitialized) {
-    infoTabInitialized = true;
-    lastHandledTab = activeTab;
-  } else if (activeTab !== lastHandledTab) {
-    lastHandledTab = activeTab;
-    void replaceInfoUrl(activeTab);
-  }
-  $: void infoTabInitialized;
-  $: void lastHandledTab;
+  const agreementHtml = markdownToHtml(agreementMarkdownSource);
+  const privacyHtml = markdownToHtml(privacyMarkdownSource);
 
   async function replaceInfoUrl(tab) {
     if (typeof window === 'undefined') return;
@@ -79,29 +61,36 @@
       unsubscribePage();
     };
   });
+  let infoTabs = $derived([
+    { value: 'about', label: $t('info.tabAbout') },
+    { value: 'agreement', label: $t('info.tabAgreement') },
+    { value: 'privacy', label: $t('info.tabPrivacy') }
+  ]);
 </script>
 
 <PortalFrame title={$t('info.title')} description={$t('info.subtitle')}>
-  <svelte:fragment slot="meta">
-    <UiBadge
-      variant="accent"
-      className="max-w-full flex-col items-start justify-start whitespace-normal break-words text-left gap-0.5 sm:flex-row sm:items-center sm:gap-1"
-    >
-      <strong>{$t('info.version')}:</strong>
-      <span class="min-w-0 whitespace-normal break-words">{APP_VERSION_DISPLAY}</span>
-    </UiBadge>
-    <UiBadge
-      variant="outline"
-      href={APP_REPO_URL}
-      className="max-w-full whitespace-normal break-words"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {APP_REPO_URL}
-    </UiBadge>
-  </svelte:fragment>
+  {#snippet meta()}
 
-  <UiTabsNav bind:value={activeTab} items={infoTabs} />
+      <UiBadge
+        variant="accent"
+        className="max-w-full flex-col items-start justify-start whitespace-normal break-words text-left gap-0.5 sm:flex-row sm:items-center sm:gap-1"
+      >
+        <strong>{$t('info.version')}:</strong>
+        <span class="min-w-0 whitespace-normal break-words">{APP_VERSION_DISPLAY}</span>
+      </UiBadge>
+      <UiBadge
+        variant="outline"
+        href={APP_REPO_URL}
+        className="max-w-full whitespace-normal break-words"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {APP_REPO_URL}
+      </UiBadge>
+
+  {/snippet}
+
+  <UiTabsNav bind:value={activeTab} items={infoTabs} onchange={() => replaceInfoUrl(activeTab)} />
 
   {#if activeTab === 'about'}
     <section class="mt-4">

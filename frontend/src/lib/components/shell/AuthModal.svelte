@@ -11,63 +11,43 @@
 
   const page = createPageStore();
 
-  export let open = false;
-  export let preferredTab = 'login';
-  export let requestId = 0;
-  export let termsHref = '/info?tab=legal&doc=terms';
-  export let privacyHref = '/info?tab=legal&doc=privacy';
+  let {
+    open = $bindable(false),
+    preferredTab = 'login',
+    requestId = 0,
+    termsHref = '/info?tab=legal&doc=terms',
+    privacyHref = '/info?tab=legal&doc=privacy'
+  } = $props();
 
-  let loginEmail = '';
-  let loginPassword = '';
-  let regEmail = '';
-  let regPassword = '';
-  let regPasswordConfirm = '';
-  let regFirstName = '';
-  let regLastName = '';
-  let regCode = '';
+  let loginEmail = $state('');
+  let loginPassword = $state('');
+  let regEmail = $state('');
+  let regPassword = $state('');
+  let regPasswordConfirm = $state('');
+  let regFirstName = $state('');
+  let regLastName = $state('');
+  let regCode = $state('');
   let regAcceptTerms = true;
   let regAcceptPrivacy = true;
-  let registerPendingEmail = '';
-  let registerStartInFlight = false;
-  let registerCodeReady = false;
-  let resetEmail = '';
-  let resetToken = '';
-  let resetNewPassword = '';
-  let status = '';
-  let authTab = 'login';
-  let resetMode = false;
+  let registerPendingEmail = $state('');
+  let registerStartInFlight = $state(false);
+  let registerCodeReady = $state(false);
+  let resetEmail = $state('');
+  let resetToken = $state('');
+  let resetNewPassword = $state('');
+  let status = $state('');
+  let authTab = $state('login');
+  let resetMode = $state(false);
   let handledRegisterToken = '';
   let handledResetToken = '';
-  let lastHandledRequestId;
-  let modalEl = null;
-  let hadOpenState;
-  let authModalWidthClass;
-
-  $: if (requestId && requestId !== lastHandledRequestId) {
-    lastHandledRequestId = requestId;
-    authTab = preferredTab === 'register' ? 'register' : 'login';
-    resetMode = false;
-    registerPendingEmail = '';
-    registerCodeReady = false;
-    regCode = '';
-    status = '';
-    open = true;
-  }
-  $: void lastHandledRequestId;
-
-  $: {
-    const registerTokenFromQuery = $page.url.searchParams.get('registerToken');
-    if (registerTokenFromQuery) {
-      handleRegisterTokenFromQuery(registerTokenFromQuery);
-    }
-  }
-
-  $: {
-    const resetTokenFromQuery = $page.url.searchParams.get('resetToken') || $page.url.searchParams.get('reset');
-    if (resetTokenFromQuery) {
-      handleResetTokenFromQuery(resetTokenFromQuery);
-    }
-  }
+  let lastHandledRequestId = $state();
+  let modalEl = $state(null);
+  let hadOpenState = $state();
+  let authModalWidthClass = $derived(registerPendingEmail
+    ? 'auth-modal w-full max-w-sm md:max-w-4xl'
+    : resetMode
+      ? 'auth-modal w-full max-w-sm md:max-w-3xl'
+      : 'auth-modal w-full max-w-sm md:max-w-4xl');
 
   function closeAuth() {
     open = false;
@@ -264,29 +244,48 @@
     stripAuthQueryParams(['resetToken', 'reset', 'auth']);
   }
 
-  $: if (open && !hadOpenState) {
-    hadOpenState = true;
-    tick().then(() => modalEl?.focus());
-  } else if (!open && hadOpenState) {
-    hadOpenState = false;
-  }
-  $: void hadOpenState;
-
-  $: authModalWidthClass = registerPendingEmail
-    ? 'auth-modal w-full max-w-sm md:max-w-4xl'
-    : resetMode
-      ? 'auth-modal w-full max-w-sm md:max-w-3xl'
-      : 'auth-modal w-full max-w-sm md:max-w-4xl';
+  $effect.pre(() => {
+    if (requestId && requestId !== lastHandledRequestId) {
+      lastHandledRequestId = requestId;
+      authTab = preferredTab === 'register' ? 'register' : 'login';
+      resetMode = false;
+      registerPendingEmail = '';
+      registerCodeReady = false;
+      regCode = '';
+      status = '';
+      open = true;
+    }
+  });
+  $effect.pre(() => {
+    const registerTokenFromQuery = $page.url.searchParams.get('registerToken');
+    if (registerTokenFromQuery) {
+      handleRegisterTokenFromQuery(registerTokenFromQuery);
+    }
+  });
+  $effect.pre(() => {
+    const resetTokenFromQuery = $page.url.searchParams.get('resetToken') || $page.url.searchParams.get('reset');
+    if (resetTokenFromQuery) {
+      handleResetTokenFromQuery(resetTokenFromQuery);
+    }
+  });
+  $effect.pre(() => {
+    if (open && !hadOpenState) {
+      hadOpenState = true;
+      tick().then(() => modalEl?.focus());
+    } else if (!open && hadOpenState) {
+      hadOpenState = false;
+    }
+  });
 </script>
 
 {#if open}
-  <div class:auth-backdrop-mobile-top={registerPendingEmail || resetMode || authTab === 'register'} class="auth-backdrop">
+  <div class={['auth-backdrop', { 'auth-backdrop-mobile-top': registerPendingEmail || resetMode || authTab === 'register' }]}>
     <button
       type="button"
       class="auth-dismiss-layer"
       tabindex="-1"
       aria-label={$t('common.close')}
-      on:click={closeAuth}
+      onclick={closeAuth}
     ></button>
 
     <div
@@ -296,7 +295,7 @@
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       tabindex="-1"
-      on:keydown={closeOnKeydown}
+      onkeydown={closeOnKeydown}
     >
       {#if registerPendingEmail}
         <AuthCardShell
@@ -306,7 +305,7 @@
           onclose={closeAuth}
         >
           <h2 id="auth-modal-title" class="sr-only">{$t('header.confirmRegistration')}</h2>
-          <form class="auth-stage-form" on:submit={submitRegisterConfirm}>
+          <form class="auth-stage-form" onsubmit={submitRegisterConfirm}>
             <UiInput value={registerPendingEmail} readonly />
             <UiInput
               bind:value={regCode}
@@ -329,7 +328,7 @@
         >
           <h2 id="auth-modal-title" class="sr-only">{$t('header.changePassword')}</h2>
           <div class="auth-stage-stack">
-            <form class="auth-stage-form" on:submit={submitResetRequest}>
+            <form class="auth-stage-form" onsubmit={submitResetRequest}>
               <UiInput
                 bind:value={resetEmail}
                 type="email"
@@ -344,7 +343,7 @@
 
             <div class="auth-stage-divider" aria-hidden="true"></div>
 
-            <form class="auth-stage-form" on:submit={submitResetConfirm}>
+            <form class="auth-stage-form" onsubmit={submitResetConfirm}>
               <UiInput bind:value={resetToken} placeholder={$t('header.resetToken')} required />
               <UiInput
                 bind:value={resetNewPassword}
@@ -358,7 +357,7 @@
               </UiButton>
             </form>
 
-            <button type="button" class="auth-stage-link" on:click={() => showAuthTab('login')}>
+            <button type="button" class="auth-stage-link" onclick={() => showAuthTab('login')}>
               {$t('header.login')}
             </button>
           </div>

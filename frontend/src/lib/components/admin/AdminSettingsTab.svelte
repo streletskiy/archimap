@@ -11,7 +11,7 @@
     normalizeCustomBasemapUrl
   } from '$lib/services/map/basemap-config.js';
 
-  export let isMasterAdmin = false;
+  let { isMasterAdmin = false } = $props();
 
   const msg = (error, fallback) => String(error?.message || fallback);
 
@@ -38,14 +38,27 @@
     };
   }
 
-  let general = {
+  let general = $state({
     ...DEFAULT_GENERAL
-  };
-  let generalLoading = false;
-  let generalStatus = '';
-  let basemapProviderItems;
+  });
+  let generalLoading = $state(false);
+  let generalStatus = $state('');
+  let basemapProviderItems = $derived([
+    {
+      value: 'carto',
+      label: $t('admin.settings.basemapProviderCarto')
+    },
+    {
+      value: 'maptiler',
+      label: $t('admin.settings.basemapProviderMaptiler')
+    },
+    {
+      value: 'custom',
+      label: $t('admin.settings.basemapProviderCustom')
+    }
+  ]);
 
-  let smtp = {
+  let smtp = $state({
     url: '',
     host: '',
     port: 587,
@@ -54,10 +67,10 @@
     pass: '',
     from: '',
     hasPassword: false
-  };
-  let smtpLoading = false;
-  let smtpStatus = '';
-  let smtpTestEmail = '';
+  });
+  let smtpLoading = $state(false);
+  let smtpStatus = $state('');
+  let smtpTestEmail = $state('');
 
   async function loadGeneral() {
     generalLoading = true;
@@ -110,21 +123,6 @@
       generalLoading = false;
     }
   }
-
-  $: basemapProviderItems = [
-    {
-      value: 'carto',
-      label: $t('admin.settings.basemapProviderCarto')
-    },
-    {
-      value: 'maptiler',
-      label: $t('admin.settings.basemapProviderMaptiler')
-    },
-    {
-      value: 'custom',
-      label: $t('admin.settings.basemapProviderCustom')
-    }
-  ];
 
   async function loadSmtp() {
     smtpLoading = true;
@@ -203,7 +201,7 @@
   <p class="mt-3 text-sm ui-text-muted">{$t('admin.settings.masterOnly')}</p>
 {:else}
   <div class="mt-3 grid gap-4 lg:grid-cols-2">
-    <form class="space-y-2 rounded-2xl border ui-border ui-surface-muted p-4" on:submit={saveGeneral}>
+    <form class="space-y-2 rounded-2xl border ui-border ui-surface-muted p-4" onsubmit={saveGeneral}>
       <h3 class="text-base font-bold ui-text-strong">{$t('admin.settings.generalTitle')}</h3>
       <UiInput bind:value={general.appDisplayName} placeholder={$t('admin.settings.appNamePlaceholder')} />
       <UiInput bind:value={general.appBaseUrl} placeholder={$t('admin.settings.baseUrlPlaceholder')} />
@@ -267,7 +265,7 @@
       {/if}
     </form>
 
-    <form class="space-y-2 rounded-2xl border ui-border ui-surface-muted p-4" on:submit={saveSmtp}>
+    <form class="space-y-2 rounded-2xl border ui-border ui-surface-muted p-4" onsubmit={saveSmtp}>
       <h3 class="text-base font-bold ui-text-strong">{$t('admin.settings.smtpTitle')}</h3>
       <UiInput bind:value={smtp.url} placeholder={$t('admin.settings.smtpUrl')} />
       <div class="grid gap-2 sm:grid-cols-2">

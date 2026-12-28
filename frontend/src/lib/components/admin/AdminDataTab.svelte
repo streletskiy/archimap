@@ -5,42 +5,39 @@
   import { t } from '$lib/i18n/index';
   import { UiButton } from '$lib/components/base';
 
-  export let controller;
-  export let isMasterAdmin = false;
+  let { controller, isMasterAdmin = false } = $props();
 
-  const dataSettings = controller.dataSettings;
-  const dataLoading = controller.dataLoading;
-  const dataStatus = controller.dataStatus;
-  const storageSummary = controller.storageSummary;
-  const regionDraft = controller.regionDraft;
-  const regionSaving = controller.regionSaving;
-  const regionDeleting = controller.regionDeleting;
-  const regionSyncBusy = controller.regionSyncBusy;
-  const regionSyncCancelBusy = controller.regionSyncCancelBusy;
-  const selectedDataRegionId = controller.selectedDataRegionId;
-  const regionRuns = controller.regionRuns;
-  const regionRunsLoading = controller.regionRunsLoading;
-  const regionRunsStatus = controller.regionRunsStatus;
-  const regionRunsPage = controller.regionRunsPage;
-  const regionRunsPageCount = controller.regionRunsPageCount;
-  const regionRunsTotal = controller.regionRunsTotal;
-  const regionEditorOpen = controller.regionEditorOpen;
-  const initialized = controller.initialized;
+  const dataSettings = $derived(controller.dataSettings);
+  const dataLoading = $derived(controller.dataLoading);
+  const dataStatus = $derived(controller.dataStatus);
+  const storageSummary = $derived(controller.storageSummary);
+  const regionDraft = $derived(controller.regionDraft);
+  const regionSaving = $derived(controller.regionSaving);
+  const regionDeleting = $derived(controller.regionDeleting);
+  const regionSyncBusy = $derived(controller.regionSyncBusy);
+  const regionSyncCancelBusy = $derived(controller.regionSyncCancelBusy);
+  const selectedDataRegionId = $derived(controller.selectedDataRegionId);
+  const regionRuns = $derived(controller.regionRuns);
+  const regionRunsLoading = $derived(controller.regionRunsLoading);
+  const regionRunsStatus = $derived(controller.regionRunsStatus);
+  const regionRunsPage = $derived(controller.regionRunsPage);
+  const regionRunsPageCount = $derived(controller.regionRunsPageCount);
+  const regionRunsTotal = $derived(controller.regionRunsTotal);
+  const regionEditorOpen = $derived(controller.regionEditorOpen);
+  const initialized = $derived(controller.initialized);
 
-  let regions;
-  let selectedRegion;
-  let initialLoadRequested;
-
-  $: regions = Array.isArray($dataSettings?.regions) ? $dataSettings.regions : [];
-  $: selectedRegion = $regionDraft.id
+  let regions = $derived(Array.isArray($dataSettings?.regions) ? $dataSettings.regions : []);
+  let selectedRegion = $derived($regionDraft.id
     ? regions.find((item) => Number(item?.id || 0) === Number($regionDraft.id)) || null
-    : null;
+    : null);
+  let initialLoadRequested = $state();
 
-  $: if (isMasterAdmin && !initialLoadRequested && !$initialized) {
-    initialLoadRequested = true;
-    void controller.ensureLoaded({ preserveSelection: true });
-  }
-  $: void initialLoadRequested;
+  $effect.pre(() => {
+    if (isMasterAdmin && !initialLoadRequested && !$initialized) {
+      initialLoadRequested = true;
+      void controller.ensureLoaded({ preserveSelection: true });
+    }
+  });
 </script>
 
 {#if !isMasterAdmin}

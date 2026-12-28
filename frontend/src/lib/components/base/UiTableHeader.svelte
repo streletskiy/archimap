@@ -2,9 +2,9 @@
   import { TableHeader as PrimitiveTableHeader } from '$lib/components/ui/table';
   import { cn } from '$lib/utils/ui.js';
 
-  export let className = '';
+  let { className = '', children, ...rest } = $props();
 </script>
 
-<PrimitiveTableHeader class={cn(className)} {...$$restProps}>
-  <slot />
+<PrimitiveTableHeader class={cn(className)} {...rest}>
+  {@render children?.()}
 </PrimitiveTableHeader>

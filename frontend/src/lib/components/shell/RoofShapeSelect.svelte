@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onDestroy, tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import * as Popover from '$lib/components/ui/popover';
   import { t } from '$lib/i18n/index';
   import { cn } from '$lib/utils/ui.js';
@@ -10,29 +10,29 @@
     toHumanRoofShape
   } from '$lib/utils/roof-shape';
 
-  export let value = '';
-  export let label = '';
-  export let disabled = false;
-  export let placeholder = '';
-  export let className = '';
-  export let triggerClassName = '';
-  export let contentClassName = '';
-  export let onchange = undefined;
+  let {
+    value = $bindable(''),
+    label = '',
+    disabled = false,
+    placeholder = '',
+    className = '',
+    triggerClassName = '',
+    contentClassName = '',
+    onchange = undefined
+  } = $props();
 
-  const dispatch = createEventDispatcher();
-
-  let open = false;
-  let scrollContainer = null;
-  let hasVerticalOverflow = false;
-  let verticalScrollbarWidth = 0;
+  let open = $state(false);
+  let scrollContainer = $state(null);
+  let hasVerticalOverflow = $state(false);
+  let verticalScrollbarWidth = $state(0);
   let scrollMetricsObserver = null;
 
-  $: labelText = label || $t('buildingModal.roofShape');
-  $: placeholderText = placeholder || $t('buildingModal.notSpecified');
-  $: normalizedValue = normalizeRoofShapeSelection(value);
-  $: selectedOption = getRoofShapeOption(normalizedValue);
-  $: displayLabel = normalizedValue ? toHumanRoofShape(normalizedValue, $t) : placeholderText;
-  $: displayImage = selectedOption?.imageUrl || '';
+  let labelText = $derived(label || $t('buildingModal.roofShape'));
+  let placeholderText = $derived(placeholder || $t('buildingModal.notSpecified'));
+  let normalizedValue = $derived(normalizeRoofShapeSelection(value));
+  let selectedOption = $derived(getRoofShapeOption(normalizedValue));
+  let displayLabel = $derived(normalizedValue ? toHumanRoofShape(normalizedValue, $t) : placeholderText);
+  let displayImage = $derived(selectedOption?.imageUrl || '');
 
   function emitChange(nextValue) {
     const detail = {
@@ -41,7 +41,6 @@
       item: getRoofShapeOption(nextValue)
     };
     onchange?.({ detail });
-    dispatch('change', detail);
   }
 
   function selectRoofShape(nextValue = '') {
@@ -89,16 +88,18 @@
     scrollMetricsObserver.observe(scrollContainer);
   }
 
-  $: if (open) {
-    void tick().then(() => {
-      updateScrollMetrics();
-      connectScrollMetricsObserver();
-    });
-  } else {
-    disconnectScrollMetricsObserver();
-    hasVerticalOverflow = false;
-    verticalScrollbarWidth = 0;
-  }
+  $effect.pre(() => {
+    if (open) {
+      void tick().then(() => {
+        updateScrollMetrics();
+        connectScrollMetricsObserver();
+      });
+    } else {
+      disconnectScrollMetricsObserver();
+      hasVerticalOverflow = false;
+      verticalScrollbarWidth = 0;
+    }
+  });
 
   onDestroy(() => {
     disconnectScrollMetricsObserver();
@@ -160,7 +161,7 @@
                 </button>
 
                 {#each ROOF_SHAPE_SELECT_OPTIONS as option (option.value)}
-                  {@const optionLabel = toHumanRoofShape(option?.value, $t) || option?.label || String(option?.value || '')}
+                  {const optionLabel = $derived(toHumanRoofShape(option?.value, $t) || option?.label || String(option?.value || ''))}
                   <button
                     type="button"
                     data-selected={normalizedValue === option.value ? 'true' : 'false'}

@@ -1,14 +1,19 @@
 <script>
   import { UiCard } from '$lib/components/base';
 
-  export let eyebrow = '';
-  export let title = '';
-  export let description = '';
-  export let pageClass = '';
-  export let shellClass = '';
+  let {
+    eyebrow = '',
+    title = '',
+    description = '',
+    pageClass = '',
+    shellClass = '',
+    meta,
+    actions,
+    children
+  } = $props();
 
-  $: rootClassName = ['portal-page', pageClass].filter(Boolean).join(' ');
-  $: shellClassName = ['portal-shell', shellClass].filter(Boolean).join(' ');
+  let rootClassName = $derived(['portal-page', pageClass].filter(Boolean).join(' '));
+  let shellClassName = $derived(['portal-shell', shellClass].filter(Boolean).join(' '));
 </script>
 
 <main class={rootClassName}>
@@ -24,21 +29,21 @@
         {/if}
       </div>
 
-      {#if $$slots.meta}
+      {#if meta}
         <div class="portal-hero-meta">
-          <slot name="meta" />
+          {@render meta?.()}
         </div>
       {/if}
 
-      {#if $$slots.actions}
+      {#if actions}
         <div class="portal-hero-actions">
-          <slot name="actions" />
+          {@render actions?.()}
         </div>
       {/if}
     </header>
 
     <div class="portal-body">
-      <slot />
+      {@render children?.()}
     </div>
   </UiCard>
 </main>

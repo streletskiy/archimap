@@ -1,37 +1,36 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
   import { RangeCalendar } from '$lib/components/ui/range-calendar';
   import { cn } from '$lib/utils/ui.js';
   import { formatUiDateRangeLabel, resolveUiLocaleTag } from '$lib/utils/edit-ui';
   import UiButton from './UiButton.svelte';
 
-  export let value = undefined;
-  export let placeholder = '';
-  export let calendarLabel = '';
-  export let clearLabel = '';
-  export let className = '';
-  export let triggerClassName = '';
-  export let panelClassName = '';
-  export let locale = 'en';
-  export let disabled = false;
-  export let numberOfMonths = 1;
-  export let onchange = undefined;
+  let {
+    value = $bindable(undefined),
+    placeholder = '',
+    calendarLabel = '',
+    clearLabel = '',
+    className = '',
+    triggerClassName = '',
+    panelClassName = '',
+    locale = 'en',
+    disabled = false,
+    numberOfMonths = 1,
+    onchange = undefined
+  } = $props();
 
-  const dispatch = createEventDispatcher();
+  let open = $state(false);
+  let rootEl = $state(null);
 
-  let open = false;
-  let rootEl = null;
-
-  $: localeTag = resolveUiLocaleTag(locale);
-  $: weekStartsOn = localeTag.startsWith('ru') ? 1 : 0;
-  $: displayLabel = formatUiDateRangeLabel(value, localeTag) || placeholder;
+  let localeTag = $derived(resolveUiLocaleTag(locale));
+  let weekStartsOn = $derived(localeTag.startsWith('ru') ? 1 : 0);
+  let displayLabel = $derived(formatUiDateRangeLabel(value, localeTag) || placeholder);
 
   function emitChange(nextValue) {
     const normalizedValue = nextValue?.start ? nextValue : undefined;
     const detail = { value: normalizedValue };
     onchange?.({ detail });
-    dispatch('change', detail);
   }
 
   function handleValueChange(nextValue) {
@@ -81,7 +80,7 @@
     aria-expanded={open}
     aria-haspopup="dialog"
     {disabled}
-    on:click={togglePanel}
+    onclick={togglePanel}
   >
     <span class={cn('truncate', value?.start ? 'ui-text-body' : 'ui-text-muted')}>{displayLabel}</span>
     <CalendarRangeIcon class="size-4 shrink-0 opacity-70" />

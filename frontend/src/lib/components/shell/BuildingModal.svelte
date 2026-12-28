@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { createPageStore } from '$lib/stores/page.svelte';
   import { fade, fly } from 'svelte/transition';
   import { UiBadge, UiButton, UiCheckbox, UiColorPicker, UiInput, UiScrollArea, UiSelect, UiTextarea } from '$lib/components/base';
@@ -35,14 +35,17 @@
 
   const page = createPageStore();
 
-  export let buildingDetails = null;
-  export let selectedBuildingDetails = [];
-  export let isAuthenticated = false;
-  export let canEditBuildings = false;
-  export let savePending = false;
-  export let saveStatus = '';
+  let {
+    onsave = undefined,
+    onclose = undefined,
+    buildingDetails = null,
+    selectedBuildingDetails = [],
+    isAuthenticated = false,
+    canEditBuildings = false,
+    savePending = false,
+    saveStatus = ''
+  } = $props();
 
-  const dispatch = createEventDispatcher();
   const buildingColourSwatches = [
     '#ffffff',
     '#e96b39',
@@ -89,25 +92,16 @@
     'archimapDescription'
   ]);
 
-  let form = createEmptyBuildingForm();
-  let initialComparable = createEmptyBuildingComparable();
-  let canEditAddressFull = true;
-  let osmTagEntries = [];
-  let bulkFieldState = createEmptyBulkBuildingFieldState();
-  let bulkFieldOverrides = {};
-  let bulkRegionSlugs = [];
-  let modalEl = null;
-  let hadOpenState;
-  let canEditForm = false;
-  let selectionState = {
-    selectedBuildingItems: [],
-    selectedBuildingCount: 0,
-    isBulkSelection: false,
-    isPartEditMode: false,
-    editableEditedFields: [],
-    hasEditableFields: false,
-    bulkSelectionNotice: ''
-  };
+  let form = $state(createEmptyBuildingForm());
+  let initialComparable = $state(createEmptyBuildingComparable());
+  let canEditAddressFull = $state(true);
+  let osmTagEntries = $state([]);
+  let bulkFieldState = $state(createEmptyBulkBuildingFieldState());
+  let bulkFieldOverrides = $state({});
+  let bulkRegionSlugs = $state([]);
+  let modalEl = $state(null);
+  let hadOpenState = $state();
+  const canEditForm = $derived(Boolean(canEditBuildings));
 
   function createEmptyBulkFieldOverrides() {
     return {
@@ -284,8 +278,8 @@
     return String(details?.source || details?.properties?.source || '').trim().toLowerCase() === 'overpass';
   }
 
-  $: currentComparable = buildComparableSnapshot(form);
-  $: selectedBuildingItems = Array.isArray($selectedBuildings) && $selectedBuildings.length > 0
+  let currentComparable = $derived(buildComparableSnapshot(form));
+  let selectedBuildingItems = $derived(Array.isArray($selectedBuildings) && $selectedBuildings.length > 0
     ? $selectedBuildings
     : ($selectedBuilding?.osmType && $selectedBuilding?.osmId
       ? [{
@@ -299,22 +293,22 @@
             : (Number.isFinite(Number($selectedBuilding.lat)) ? Number($selectedBuilding.lat) : null),
           featureKind: null
         }]
-      : []);
-  $: selectedBuildingCount = selectedBuildingItems.length;
-  $: isBulkSelection = selectedBuildingCount > 1;
-  $: bulkDetailsReady = !isBulkSelection || (
+      : []));
+  let selectedBuildingCount = $derived(selectedBuildingItems.length);
+  let isBulkSelection = $derived(selectedBuildingCount > 1);
+  let bulkDetailsReady = $derived(!isBulkSelection || (
     Array.isArray(selectedBuildingDetails) && selectedBuildingDetails.length === selectedBuildingCount
-  );
-  $: isPartEditMode = (buildingDetails?.feature_kind === 'building_part')
-    || selectedBuildingItems.some((item) => item?.featureKind === 'building_part');
-  $: editedFields = isBulkSelection
+  ));
+  let isPartEditMode = $derived((buildingDetails?.feature_kind === 'building_part')
+    || selectedBuildingItems.some((item) => item?.featureKind === 'building_part'));
+  let editedFields = $derived(isBulkSelection
     ? getBulkEditedFields(currentComparable, initialComparable, bulkFieldState, bulkFieldOverrides)
-    : getEditedFields(currentComparable, initialComparable);
-  $: editableEditedFields = filterBuildingEditedFields(editedFields, {
+    : getEditedFields(currentComparable, initialComparable));
+  let editableEditedFields = $derived(filterBuildingEditedFields(editedFields, {
     isBulkSelection,
     hasBuildingPartSelection: isPartEditMode
-  });
-  $: selectionState = {
+  }));
+  const selectionState = $derived({
     selectedBuildingItems,
     selectedBuildingCount,
     isBulkSelection,
@@ -326,7 +320,7 @@
         ? $t('buildingModal.bulkSelectionPartNotice')
         : $t('buildingModal.bulkSelectionNotice'))
       : ''
-  };
+  });
 
   function submitEdit(event) {
     event.preventDefault();
@@ -334,7 +328,7 @@
     if (!selection?.osmType || !selection?.osmId || !canEditForm || savePending) return;
     if (!selectionState.hasEditableFields) return;
     const snapshot = currentComparable;
-    dispatch('save', {
+    onsave?.({
       osmType: selection.osmType,
       osmId: Number(selection.osmId),
       name: snapshot.name,
@@ -356,132 +350,136 @@
 
   function closeOnKeydown(event) {
     if (event.key === 'Escape') {
-      dispatch('close');
+      onclose?.();
     }
   }
 
   function closeModal() {
-    dispatch('close');
+    onclose?.();
   }
 
   function resolveDisplayStyle(value, localeValue) {
     return resolveDisplayBuildingStyle(value, localeValue);
   }
 
-  $: if ($buildingModalOpen && !isBulkSelection && buildingDetails) {
-    hydrateSingleForm(buildingDetails);
-  }
+  $effect.pre(() => {
+    if ($buildingModalOpen && !isBulkSelection && buildingDetails) {
+      hydrateSingleForm(buildingDetails);
+    }
+  });
 
-  $: if ($buildingModalOpen && isBulkSelection && bulkDetailsReady) {
-    hydrateBulkForm(selectedBuildingDetails);
-  }
+  $effect.pre(() => {
+    if ($buildingModalOpen && isBulkSelection && bulkDetailsReady) {
+      hydrateBulkForm(selectedBuildingDetails);
+    }
+  });
 
-  $: if ($buildingModalOpen && !hadOpenState) {
-    hadOpenState = true;
-    tick().then(() => modalEl?.focus());
-  } else if (!$buildingModalOpen && hadOpenState) {
-    hadOpenState = false;
-  }
-  $: void hadOpenState;
-  $: canEditForm = Boolean(canEditBuildings);
+  $effect.pre(() => {
+    if ($buildingModalOpen && !hadOpenState) {
+      hadOpenState = true;
+      tick().then(() => modalEl?.focus());
+    } else if (!$buildingModalOpen && hadOpenState) {
+      hadOpenState = false;
+    }
+  });
 
-  $: archiInfo = buildingDetails?.properties?.archiInfo || {};
-  $: buildingKey = !isBulkSelection && $selectedBuilding?.osmType && $selectedBuilding?.osmId
+  let archiInfo = $derived(buildingDetails?.properties?.archiInfo || {});
+  let buildingKey = $derived(!isBulkSelection && $selectedBuilding?.osmType && $selectedBuilding?.osmId
     ? `${$selectedBuilding.osmType}/${$selectedBuilding.osmId}`
-    : '';
-  $: reviewStatus = String(buildingDetails?.review_status || '').trim().toLowerCase();
-  $: pendingEditId = Number(buildingDetails?.user_edit_id || 0);
-  $: hasPendingEdit = !isBulkSelection && reviewStatus === 'pending' && Number.isInteger(pendingEditId) && pendingEditId > 0;
-  $: pendingEditUrl = hasPendingEdit ? buildAccountEditUrl($page.url, pendingEditId) : null;
-  $: pendingEditHref = pendingEditUrl
+    : '');
+  let reviewStatus = $derived(String(buildingDetails?.review_status || '').trim().toLowerCase());
+  let pendingEditId = $derived(Number(buildingDetails?.user_edit_id || 0));
+  let hasPendingEdit = $derived(!isBulkSelection && reviewStatus === 'pending' && Number.isInteger(pendingEditId) && pendingEditId > 0);
+  let pendingEditUrl = $derived(hasPendingEdit ? buildAccountEditUrl($page.url, pendingEditId) : null);
+  let pendingEditHref = $derived(pendingEditUrl
     ? `${pendingEditUrl.pathname}${pendingEditUrl.search}${pendingEditUrl.hash}`
-    : '';
-  $: displayAddress = isBulkSelection
+    : '');
+  let displayAddress = $derived(isBulkSelection
     ? ''
     : resolveAddressText(
       buildAddressDisplaySource(form),
       pickFirstText,
       pickFirstText(buildAddressFromForm(), archiInfo.address)
-    );
-  $: headerTitle = isBulkSelection
+    ));
+  let headerTitle = $derived(isBulkSelection
     ? (!bulkDetailsReady || bulkFieldState?.name?.isMixed
       ? $t('buildingModal.bulkSelectionTitle')
       : (pickFirstText(form.name) || $t('buildingModal.bulkSelectionTitle')))
-    : (displayAddress || buildingKey || $t('buildingModal.title'));
-  $: showBuildingKeyBadge = !isBulkSelection && Boolean(displayAddress) && Boolean(buildingKey);
-  $: displayStyleRaw = isBulkSelection
+    : (displayAddress || buildingKey || $t('buildingModal.title')));
+  let showBuildingKeyBadge = $derived(!isBulkSelection && Boolean(displayAddress) && Boolean(buildingKey));
+  let displayStyleRaw = $derived(isBulkSelection
     ? pickFirstText(form.style)
-    : pickFirstText(form.style, archiInfo.styleRaw, archiInfo.style);
-  $: displayStyle = resolveDisplayStyle(displayStyleRaw, $locale);
-  $: displayDesign = isBulkSelection
+    : pickFirstText(form.style, archiInfo.styleRaw, archiInfo.style));
+  let displayStyle = $derived(resolveDisplayStyle(displayStyleRaw, $locale));
+  let displayDesign = $derived(isBulkSelection
     ? pickFirstText(form.design)
-    : pickFirstText(form.design, archiInfo.design);
-  $: displayDesignRef = isBulkSelection
+    : pickFirstText(form.design, archiInfo.design));
+  let displayDesignRef = $derived(isBulkSelection
     ? pickFirstText(form.designRef)
-    : pickFirstText(form.designRef, archiInfo.design_ref);
-  $: displayDesignYear = isBulkSelection
+    : pickFirstText(form.designRef, archiInfo.design_ref));
+  let displayDesignYear = $derived(isBulkSelection
     ? pickFirstText(form.designYear)
-    : pickFirstText(form.designYear, archiInfo.design_year);
-  $: displayMaterialRaw = isBulkSelection
+    : pickFirstText(form.designYear, archiInfo.design_year));
+  let displayMaterialRaw = $derived(isBulkSelection
     ? pickFirstText(form.material)
-    : pickFirstText(form.material, archiInfo.material);
-  $: displayMaterial = displayMaterialRaw
+    : pickFirstText(form.material, archiInfo.material));
+  let displayMaterial = $derived(displayMaterialRaw
     ? (toHumanBuildingMaterial(displayMaterialRaw, $locale) || displayMaterialRaw)
-    : '';
-  $: displayRoofShapeRaw = isBulkSelection
+    : '');
+  let displayRoofShapeRaw = $derived(isBulkSelection
     ? pickFirstText(form.roofShape)
-    : pickFirstText(form.roofShape, archiInfo.roof_shape);
-  $: displayRoofShape = displayRoofShapeRaw
+    : pickFirstText(form.roofShape, archiInfo.roof_shape));
+  let displayRoofShape = $derived(displayRoofShapeRaw
     ? (toHumanRoofShape(displayRoofShapeRaw, $t) || displayRoofShapeRaw)
-    : '';
-  $: displayColour = isBulkSelection ? pickFirstText(form.colour) : pickFirstText(form.colour, archiInfo.colour);
-  $: displayDescription = isBulkSelection
+    : '');
+  let displayColour = $derived(isBulkSelection ? pickFirstText(form.colour) : pickFirstText(form.colour, archiInfo.colour));
+  let displayDescription = $derived(isBulkSelection
     ? (bulkFieldState?.archimapDescription?.isMixed ? '' : pickFirstText(form.archimapDescription))
-    : pickFirstText(form.archimapDescription, archiInfo.archimap_description, archiInfo.description);
-  $: currentRegionSlugs = isBulkSelection
+    : pickFirstText(form.archimapDescription, archiInfo.archimap_description, archiInfo.description));
+  let currentRegionSlugs = $derived(isBulkSelection
     ? bulkRegionSlugs
-    : (Array.isArray(buildingDetails?.region_slugs) ? buildingDetails.region_slugs : []);
-  $: availableArchitectureStyleItems = getArchitectureStyleOptions($locale, currentRegionSlugs, $styleRegionOverrides).map((option) => ({
+    : (Array.isArray(buildingDetails?.region_slugs) ? buildingDetails.region_slugs : []));
+  let availableArchitectureStyleItems = $derived(getArchitectureStyleOptions($locale, currentRegionSlugs, $styleRegionOverrides).map((option) => ({
     value: option.value,
     label: option.label
-  }));
-  $: currentArchitectureStyleItem = form.style
+  })));
+  let currentArchitectureStyleItem = $derived(form.style
     ? (getArchitectureStyleOptions($locale).find((option) => option.value === form.style) || {
       value: form.style,
       label: resolveDisplayStyle(form.style, $locale) || form.style
     })
-    : null;
-  $: architectureStyleItems = currentArchitectureStyleItem
+    : null);
+  let architectureStyleItems = $derived(currentArchitectureStyleItem
     && !availableArchitectureStyleItems.some((option) => option.value === currentArchitectureStyleItem.value)
     ? [currentArchitectureStyleItem, ...availableArchitectureStyleItems]
-    : availableArchitectureStyleItems;
-  $: availableBuildingMaterialItems = getBuildingMaterialOptions($locale);
-  $: currentBuildingMaterialItem = form.material
+    : availableArchitectureStyleItems);
+  let availableBuildingMaterialItems = $derived(getBuildingMaterialOptions($locale));
+  let currentBuildingMaterialItem = $derived(form.material
     ? (availableBuildingMaterialItems.find((option) => option.value === form.material) || {
       value: form.material,
       label: toHumanBuildingMaterial(form.material, $locale) || form.material
     })
-    : null;
-  $: buildingMaterialItems = currentBuildingMaterialItem
+    : null);
+  let buildingMaterialItems = $derived(currentBuildingMaterialItem
     && !availableBuildingMaterialItems.some((option) => option.value === currentBuildingMaterialItem.value)
     ? [currentBuildingMaterialItem, ...availableBuildingMaterialItems]
-    : availableBuildingMaterialItems;
-  $: rawDesignRefSuggestions = isBulkSelection
+    : availableBuildingMaterialItems);
+  let rawDesignRefSuggestions = $derived(isBulkSelection
     ? selectedBuildingDetails?.[0]?.design_ref_suggestions
-    : buildingDetails?.design_ref_suggestions;
-  $: designRefSuggestions = Array.isArray(rawDesignRefSuggestions)
+    : buildingDetails?.design_ref_suggestions);
+  let designRefSuggestions = $derived(Array.isArray(rawDesignRefSuggestions)
     ? Array.from(new Set(rawDesignRefSuggestions.map((value) => pickFirstText(value)).filter(Boolean)))
-    : [];
-  $: designCheckboxChecked = pickFirstText(displayDesign) === 'typical';
-  $: designFieldsEnabled = designCheckboxChecked;
-  $: designCheckboxIndeterminate = Boolean(
+    : []);
+  let designCheckboxChecked = $derived(pickFirstText(displayDesign) === 'typical');
+  let designFieldsEnabled = $derived(designCheckboxChecked);
+  let designCheckboxIndeterminate = $derived(Boolean(
     isBulkSelection
       && bulkFieldState?.design?.isMixed
       && !bulkFieldOverrides?.design
       && !pickFirstText(displayDesign)
-  );
-  $: hasReadyDetails = isBulkSelection ? bulkDetailsReady : Boolean(buildingDetails);
-  $: summaryItems = [
+  ));
+  let hasReadyDetails = $derived(isBulkSelection ? bulkDetailsReady : Boolean(buildingDetails));
+  let summaryItems = $derived([
     { label: $t('buildingModal.style'), value: getSummaryValue('style', displayStyle) },
     {
       label: designCheckboxChecked ? $t('buildingModal.designBuilding') : $t('buildingModal.design'),
@@ -495,8 +493,8 @@
     { label: $t('buildingModal.levels'), value: getSummaryValue('levels', isBulkSelection ? form.levels : pickFirstText(form.levels, archiInfo.levels)) },
     { label: $t('buildingModal.yearBuilt'), value: getSummaryValue('yearBuilt', isBulkSelection ? form.yearBuilt : pickFirstText(form.yearBuilt, archiInfo.year_built)) },
     { label: $t('buildingModal.architect'), value: getSummaryValue('architect', isBulkSelection ? form.architect : pickFirstText(form.architect, archiInfo.architect)) }
-  ].filter((item) => pickFirstText(item.value));
-  $: hasOverviewContent = Boolean(displayDescription || summaryItems.length > 0);
+  ].filter((item) => pickFirstText(item.value)));
+  let hasOverviewContent = $derived(Boolean(displayDescription || summaryItems.length > 0));
 </script>
 
 {#if $buildingModalOpen}
@@ -513,7 +511,7 @@
       aria-modal="true"
       aria-labelledby="building-modal-title"
       tabindex="-1"
-      on:keydown={closeOnKeydown}
+      onkeydown={closeOnKeydown}
       in:fly={{ x: 22, y: -4, duration: 220, opacity: 0.18 }}
       out:fly={{ x: 22, y: -4, duration: 180, opacity: 0.18 }}
     >
@@ -602,7 +600,7 @@
         {/if}
 
             {#if canEditForm}
-              <form class="edit-form" on:submit={submitEdit}>
+              <form class="edit-form" onsubmit={submitEdit}>
             <section class="form-section">
               <div class="section-head">
                 <h4>{$t('buildingModal.primarySection')}</h4>

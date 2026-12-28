@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { fly } from 'svelte/transition';
   import { UiButton, UiSelect, UiSwitch } from '$lib/components/base';
   import ArchitectureIcon from '$lib/components/icons/ArchitectureIcon.svelte';
@@ -22,36 +22,31 @@
   import { getUserInitials, getUserLabel } from '$lib/utils/user-display';
   import { getEffectiveBuildingPartsVisibility } from '$lib/services/map/building-3d-stack';
 
-  export let open = false;
-  export let primaryLinks = [];
+  let { onclose = undefined, onOpenAuth = undefined, open = false, primaryLinks = [] } = $props();
 
-  const dispatch = createEventDispatcher();
-
-  let darkTheme = false;
+  let darkTheme = $state(false);
   let themeObserver = null;
-  let localeItems;
-  let effectiveBuildingPartsVisible;
-  let logoutPending = false;
-  let logoutError = false;
-
-  $: userInitials = getUserInitials($session.user);
-  $: menuIdentityLabel = $session.authenticated ? getUserLabel($session.user) : $t('common.appName');
-  $: menuIdentityMeta = $session.authenticated ? String($session.user?.email || '').trim() : $t('header.authTitle');
-  $: localeItems = availableLocales.map((item) => ({
+  let localeItems = $derived(availableLocales.map((item) => ({
     value: item,
     label: $t(`locale.${item}`)
-  }));
-  $: effectiveBuildingPartsVisible = getEffectiveBuildingPartsVisibility({
+  })));
+  let effectiveBuildingPartsVisible = $derived(getEffectiveBuildingPartsVisibility({
     buildingPartsVisible: $mapBuildingPartsVisible,
     buildings3dEnabled: $mapBuildings3dEnabled
-  });
+  }));
+  let logoutPending = $state(false);
+  let logoutError = $state(false);
+
+  let userInitials = $derived(getUserInitials($session.user));
+  let menuIdentityLabel = $derived($session.authenticated ? getUserLabel($session.user) : $t('common.appName'));
+  let menuIdentityMeta = $derived($session.authenticated ? String($session.user?.email || '').trim() : $t('header.authTitle'));
 
   function closePanel() {
-    dispatch('close');
+    onclose?.();
   }
 
   function requestAuth(tab) {
-    dispatch('openAuth', { tab });
+    onOpenAuth?.(tab);
   }
 
   function getCurrentTheme() {
@@ -136,7 +131,7 @@
 
     <div class="menu-links">
       {#each primaryLinks as link (link.href)}
-        <a href={link.href} class:active={link.active} on:click={closePanel}>{link.label}</a>
+        <a href={link.href} class={{ active: link.active }} onclick={closePanel}>{link.label}</a>
       {/each}
     </div>
 

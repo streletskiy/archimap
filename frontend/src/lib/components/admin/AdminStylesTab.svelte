@@ -12,15 +12,15 @@
   import StyleOverridesDialog from './StyleOverridesDialog.svelte';
   import { UiButton } from '$lib/components/base';
 
-  let items = [];
-  let loading = false;
-  let saving = false;
-  let deletingId = null;
-  let status = '';
-  let editorDialogOpen = false;
-  let editorDialogWasOpen;
-  let editorStyleKey = '';
-  let editor = createEditor();
+  let items = $state([]);
+  let loading = $state(false);
+  let saving = $state(false);
+  let deletingId = $state(null);
+  let status = $state('');
+  let editorDialogOpen = $state(false);
+  let editorDialogWasOpen = $state();
+  let editorStyleKey = $state('');
+  let editor = $state(createEditor());
 
   function createEditor({
     styleKey = '',
@@ -300,10 +300,10 @@
     }
   }
 
-  $: defaultRules = getArchitectureStyleDefaultRules($locale);
-  $: restrictedDefaultRules = defaultRules.filter((item) => !item.isGlobal);
-  $: globalDefaultRulesCount = defaultRules.length - restrictedDefaultRules.length;
-  $: overridesByStyleKey = (Array.isArray(items) ? items : []).reduce((acc, item) => {
+  let defaultRules = $derived(getArchitectureStyleDefaultRules($locale));
+  let restrictedDefaultRules = $derived(defaultRules.filter((item) => !item.isGlobal));
+  let globalDefaultRulesCount = $derived(defaultRules.length - restrictedDefaultRules.length);
+  let overridesByStyleKey = $derived((Array.isArray(items) ? items : []).reduce((acc, item) => {
     const styleKey = String(item?.style_key || '').trim().toLowerCase();
     if (!styleKey) return acc;
     if (!acc[styleKey]) {
@@ -311,21 +311,22 @@
     }
     acc[styleKey].push(item);
     return acc;
-  }, {});
-  $: editorStyleRule = defaultRules.find((item) => item.value === editorStyleKey) || null;
-  $: editorStyleOverrides = overridesByStyleKey[editorStyleKey] || [];
-  $: editorStyleLabel = editorStyleKey ? getStyleLabel(editorStyleKey) : '';
-  $: editorModeLabel = editor.mode === 'only'
+  }, {}));
+  let editorStyleRule = $derived(defaultRules.find((item) => item.value === editorStyleKey) || null);
+  let editorStyleOverrides = $derived(overridesByStyleKey[editorStyleKey] || []);
+  let editorStyleLabel = $derived(editorStyleKey ? getStyleLabel(editorStyleKey) : '');
+  let editorModeLabel = $derived(editor.mode === 'only'
     ? $t('admin.styles.inline.only')
-    : (editor.isAllowed ? $t('admin.styles.allow') : $t('admin.styles.deny'));
-  $: if (editorDialogOpen) {
-    editorDialogWasOpen = true;
-  } else if (editorDialogWasOpen) {
-    editorDialogWasOpen = false;
-    editorStyleKey = '';
-    editor = createEditor();
-  }
-  $: void editorDialogWasOpen;
+    : (editor.isAllowed ? $t('admin.styles.allow') : $t('admin.styles.deny')));
+  $effect.pre(() => {
+    if (editorDialogOpen) {
+      editorDialogWasOpen = true;
+    } else if (editorDialogWasOpen) {
+      editorDialogWasOpen = false;
+      editorStyleKey = '';
+      editor = createEditor();
+    }
+  });
 
   onMount(() => {
     void loadOverrides();

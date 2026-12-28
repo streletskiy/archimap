@@ -3,15 +3,18 @@
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
   import { cn } from '$lib/utils/ui.js';
 
-  export let show = false;
-  export let ariaLabel = '';
-  export let title = '';
-  export let className = '';
-  export let onclick = undefined;
+  let {
+    show = false,
+    ariaLabel = '',
+    title = '',
+    className = '',
+    onclick = undefined,
+    children
+  } = $props();
 </script>
 
 <div class={cn('bulk-clear-shell', show && 'bulk-clear-shell--shown', className)}>
-  <slot />
+  {@render children?.()}
 
   {#if show}
     <UiButton

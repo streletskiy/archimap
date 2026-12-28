@@ -5,11 +5,14 @@
   import AuthVisualPane from '$lib/components/shell/AuthVisualPane.svelte';
   import { cn } from '$lib/utils/ui.js';
 
-  export let title = '';
-  export let subtitle = '';
-  export let className = '';
-  export let bodyClassName = '';
-  export let onclose = undefined;
+  let {
+    title = '',
+    subtitle = '',
+    className = '',
+    bodyClassName = '',
+    onclose = undefined,
+    children
+  } = $props();
 </script>
 
 <UiCard
@@ -40,7 +43,7 @@
           <p>{subtitle}</p>
         {/if}
       </div>
-      <slot />
+      {@render children?.()}
     </div>
     <AuthVisualPane />
   </div>

@@ -2,12 +2,10 @@
   import { t } from '$lib/i18n/index';
   import { UiCheckbox, UiInput } from '$lib/components/base';
 
-  export let controller = null;
-  export let formId = 'admin-data-region-form';
-  export let regionDraft = null;
+  let { controller = null, formId = 'admin-data-region-form', regionDraft = null } = $props();
 </script>
 
-<form id={formId} class="data-form-card space-y-3 rounded-2xl p-3 min-w-0" on:submit={controller.saveDataRegion}>
+<form id={formId} class="data-form-card space-y-3 rounded-2xl p-3 min-w-0" onsubmit={controller.saveDataRegion}>
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div class="min-w-0 space-y-0.5">
       <h4 class="text-sm font-semibold ui-text-strong">
@@ -31,7 +29,7 @@
           size="xs"
           className="min-w-0 flex-1"
           value={$regionDraft.name}
-          on:input={(event) => controller.patchRegionDraft({ name: event.currentTarget.value })}
+          oninput={(event) => controller.patchRegionDraft({ name: event.currentTarget.value })}
           placeholder={$t('admin.data.form.regionNamePlaceholder')}
         />
       </label>
@@ -41,7 +39,7 @@
           size="xs"
           className="min-w-0 flex-1"
           value={$regionDraft.slug}
-          on:input={(event) => controller.patchRegionDraft({ slug: event.currentTarget.value })}
+          oninput={(event) => controller.patchRegionDraft({ slug: event.currentTarget.value })}
           placeholder={$t('admin.data.form.slugPlaceholder')}
         />
       </label>
@@ -82,7 +80,7 @@
             <span>{$t('admin.data.form.sourceLayer')}</span>
             <UiInput
               value={$regionDraft.sourceLayer}
-              on:input={(event) => controller.patchRegionDraft({ sourceLayer: event.currentTarget.value })}
+              oninput={(event) => controller.patchRegionDraft({ sourceLayer: event.currentTarget.value })}
               placeholder={$t('admin.data.form.sourceLayerPlaceholder')}
             />
           </label>
@@ -93,7 +91,7 @@
               min="0"
               max="8760"
               value={$regionDraft.autoSyncIntervalHours}
-              on:input={(event) => controller.patchRegionDraft({ autoSyncIntervalHours: Number(event.currentTarget.value || 0) })}
+              oninput={(event) => controller.patchRegionDraft({ autoSyncIntervalHours: Number(event.currentTarget.value || 0) })}
             />
           </label>
           <label class="space-y-1 text-sm ui-text-body">
@@ -103,7 +101,7 @@
               min="0"
               max="22"
               value={$regionDraft.pmtilesMinZoom}
-              on:input={(event) => controller.patchRegionDraft({ pmtilesMinZoom: Number(event.currentTarget.value || 0) })}
+              oninput={(event) => controller.patchRegionDraft({ pmtilesMinZoom: Number(event.currentTarget.value || 0) })}
             />
           </label>
           <label class="space-y-1 text-sm ui-text-body">
@@ -113,7 +111,7 @@
               min="0"
               max="22"
               value={$regionDraft.pmtilesMaxZoom}
-              on:input={(event) => controller.patchRegionDraft({ pmtilesMaxZoom: Number(event.currentTarget.value || 0) })}
+              oninput={(event) => controller.patchRegionDraft({ pmtilesMaxZoom: Number(event.currentTarget.value || 0) })}
             />
           </label>
         </div>

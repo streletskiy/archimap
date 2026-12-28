@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { onMount } from 'svelte';
 
   import {
     UiBadge,
@@ -18,53 +18,46 @@
   import { apiJson } from '$lib/services/http';
   import { formatUiDate } from '$lib/utils/edit-ui';
 
-  export let isMasterAdmin = false;
+  let { isMasterAdmin = false } = $props();
 
-  const dispatch = createEventDispatcher();
   const msg = (error, fallback) => String(error?.message || fallback);
 
-  let users = [];
-  let usersLoading = false;
-  let usersStatus = translateNow('admin.loading');
-  let usersQuery = '';
-  let usersRole = 'all';
-  let usersCanEdit = 'all';
-  let usersHasEdits = 'all';
-  let usersSortBy = 'createdAt';
-  let usersSortDir = 'desc';
-  let usersRoleItems;
-  let usersCanEditItems;
-  let usersHasEditsItems;
-  let usersSortByItems;
-  let usersSortDirItems;
-
-  $: usersRoleItems = [
+  let users = $state([]);
+  let usersLoading = $state(false);
+  let usersStatus = $state(translateNow('admin.loading'));
+  let usersQuery = $state('');
+  let usersRole = $state('all');
+  let usersCanEdit = $state('all');
+  let usersHasEdits = $state('all');
+  let usersSortBy = $state('createdAt');
+  let usersSortDir = $state('desc');
+  let usersRoleItems = $derived([
     { value: 'all', label: $t('admin.users.roleAll') },
     { value: 'admin', label: $t('admin.users.roleAdmins') },
     { value: 'user', label: $t('admin.users.roleUsers') }
-  ];
-  $: usersCanEditItems = [
+  ]);
+  let usersCanEditItems = $derived([
     { value: 'all', label: $t('admin.users.permAll') },
     { value: 'yes', label: $t('admin.users.permYes') },
     { value: 'no', label: $t('admin.users.permNo') }
-  ];
-  $: usersHasEditsItems = [
+  ]);
+  let usersHasEditsItems = $derived([
     { value: 'all', label: $t('admin.users.editsAll') },
     { value: 'yes', label: $t('admin.users.editsYes') },
     { value: 'no', label: $t('admin.users.editsNo') }
-  ];
-  $: usersSortByItems = [
+  ]);
+  let usersSortByItems = $derived([
     { value: 'createdAt', label: $t('admin.users.sortRegistered') },
     { value: 'email', label: $t('admin.users.sortEmail') },
     { value: 'editsCount', label: $t('admin.users.sortEditsCount') },
     { value: 'lastEditAt', label: $t('admin.users.sortLastEdit') },
     { value: 'firstName', label: $t('admin.users.sortFirstName') },
     { value: 'lastName', label: $t('admin.users.sortLastName') }
-  ];
-  $: usersSortDirItems = [
+  ]);
+  let usersSortDirItems = $derived([
     { value: 'desc', label: $t('common.desc') },
     { value: 'asc', label: $t('common.asc') }
-  ];
+  ]);
 
   async function loadUsers() {
     usersLoading = true;
@@ -91,7 +84,6 @@
       usersStatus = msg(error, translateNow('admin.users.loadFailed'));
     } finally {
       usersLoading = false;
-      dispatch('summary', { count: users.length });
     }
   }
 
@@ -137,7 +129,7 @@
 </script>
 
 <div class="mt-3 flex flex-col space-y-3 min-h-0 overflow-hidden">
-  <form class="ui-filter-toolbar ui-filter-toolbar--admin-users" on:submit|preventDefault={loadUsers}>
+  <form class="ui-filter-toolbar ui-filter-toolbar--admin-users" onsubmit={(event) => { event.preventDefault(); void loadUsers(); }}>
     <UiInput type="search" placeholder={$t('admin.users.search')} bind:value={usersQuery} />
     <UiSelect items={usersRoleItems} bind:value={usersRole} />
     <UiSelect items={usersCanEditItems} bind:value={usersCanEdit} />

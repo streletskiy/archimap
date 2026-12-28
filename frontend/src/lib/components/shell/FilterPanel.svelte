@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { fly } from 'svelte/transition';
 
   import { UiButton } from '$lib/components/base';
@@ -16,39 +16,22 @@
     setBuildingFilterLayers
   } from '$lib/stores/filters';
 
-  export let open = false;
-  export let visibleCount = 0;
+  let { onclose = undefined, open = false, visibleCount = $bindable(0) } = $props();
 
-  const dispatch = createEventDispatcher();
   const VALUELESS_FILTER_OPS = new Set(['exists', 'not_exists']);
 
-  let draftLayers = [];
-  let filterTagKeys = [];
-  let filterTagKeysLoading = false;
-  let filterTagKeysError = '';
+  let draftLayers = $state([]);
+  let filterTagKeys = $state([]);
+  let filterTagKeysLoading = $state(false);
+  let filterTagKeysError = $state('');
   let filterTagKeysRetryTimer = null;
-  let filterPresets = [];
-  let filterPresetsLoading = false;
-  let filterPresetsError = '';
+  let filterPresets = $state([]);
+  let filterPresetsLoading = $state(false);
+  let filterPresetsError = $state('');
   let filterPresetsRetryTimer = null;
-  let panelWasOpen;
+  let panelWasOpen = $state();
   let destroyed = false;
   const loadController = new AbortController();
-
-  $: if (open && !panelWasOpen) {
-    draftLayers = buildDraftLayers($buildingFilterLayers);
-    panelWasOpen = true;
-  }
-
-  $: if (!open && panelWasOpen) {
-    panelWasOpen = false;
-  }
-  $: void panelWasOpen;
-
-  $: activeFilterCount = Array.isArray($buildingFilterLayers) ? $buildingFilterLayers.length : 0;
-  $: draftFilterCount = draftLayers.filter((layer) => hasActiveLayerRules(layer)).length;
-  $: visibleCount = open ? draftFilterCount : activeFilterCount;
-  $: filterPreviewLayers = Array.isArray($buildingFilterLayers) ? $buildingFilterLayers.slice(0, 3) : [];
 
   function buildDraftLayers(layers) {
     const sourceLayers = Array.isArray(layers) && layers.length > 0 ? layers : [{}];
@@ -64,7 +47,7 @@
   }
 
   function closePanel() {
-    dispatch('close');
+    onclose?.();
   }
 
   function handleEditorChange(event) {
@@ -237,6 +220,23 @@
       window.removeEventListener('archimap:filter-presets-changed', handleFilterPresetsChanged);
     }
   });
+  $effect.pre(() => {
+    if (open && !panelWasOpen) {
+      draftLayers = buildDraftLayers($buildingFilterLayers);
+      panelWasOpen = true;
+    }
+  });
+  $effect.pre(() => {
+    if (!open && panelWasOpen) {
+      panelWasOpen = false;
+    }
+  });
+  let activeFilterCount = $derived(Array.isArray($buildingFilterLayers) ? $buildingFilterLayers.length : 0);
+  let draftFilterCount = $derived(draftLayers.filter((layer) => hasActiveLayerRules(layer)).length);
+  $effect.pre(() => {
+    visibleCount = open ? draftFilterCount : activeFilterCount;
+  });
+  let filterPreviewLayers = $derived(Array.isArray($buildingFilterLayers) ? $buildingFilterLayers.slice(0, 3) : []);
 </script>
 
 {#if open}
@@ -318,7 +318,7 @@
       addLayerButtonTestId="filter-add-layer-button"
       loadingTagKeysLabel={$t('header.filterTagKeysLoading')}
       emptyTagKeysLabel={$t('header.filterTagKeysEmpty')}
-      on:change={handleEditorChange}
+      onchange={handleEditorChange}
     />
 
     <div class="filter-actions">

@@ -2,9 +2,9 @@
   import { Label as PrimitiveLabel } from '$lib/components/ui/label';
   import { cn } from '$lib/utils/ui.js';
 
-  export let className = '';
+  let { className = '', children, ...rest } = $props();
 </script>
 
-<PrimitiveLabel class={cn(className)} {...$$restProps}>
-  <slot />
+<PrimitiveLabel class={cn(className)} {...rest}>
+  {@render children?.()}
 </PrimitiveLabel>

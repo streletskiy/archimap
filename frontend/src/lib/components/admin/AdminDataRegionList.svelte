@@ -4,19 +4,22 @@
   import { UiPressableCard } from '$lib/components/base';
   import { EditsPagination } from '$lib/components/edits';
 
-  export let controller = null;
-  export let regions = [];
-  export let selectedDataRegionId = null;
-  export let dataLoading = false;
+  let {
+    controller = null,
+    regions = [],
+    selectedDataRegionId = null,
+    dataLoading = false
+  } = $props();
 
   const REGION_LIST_PAGE_SIZE = 20;
   const REGION_CARD_SKELETON_DELAY_MS = 40;
 
-  let regionPage = 1;
-  let regionPageCount = 0;
-  let lastRegionListKey = '';
-  let lastSelectedDataRegionId = null;
-  let lastVisibleRegionIdsKey = '';
+  let requestedPage = $state(1);
+  const regionPageCount = $derived(Math.ceil(Math.max(0, Number(regions?.length || 0)) / REGION_LIST_PAGE_SIZE));
+  const regionPage = $derived(normalizeRegionPage(requestedPage, regionPageCount));
+  let lastRegionListKey = $state('');
+  let lastSelectedDataRegionId = $state(null);
+  let lastVisibleRegionIdsKey = $state('');
 
   function buildRegionListKey(items) {
     return (Array.isArray(items) ? items : []).map((region) => Number(region?.id || 0)).join(':');
@@ -39,7 +42,7 @@
   function setRegionPage(nextPage) {
     const normalizedPage = normalizeRegionPage(nextPage, regionPageCount);
     if (normalizedPage === regionPage) return;
-    regionPage = normalizedPage;
+    requestedPage = normalizedPage;
   }
 
   function getVisibleRegions(items, page) {
@@ -56,14 +59,14 @@
     lastVisibleRegionIdsKey = value;
   }
 
-  $: regionPageCount = Math.ceil(Math.max(0, Number(regions?.length || 0)) / REGION_LIST_PAGE_SIZE);
-  $: regionPage = normalizeRegionPage(regionPage, regionPageCount);
-  $: visibleRegions = getVisibleRegions(regions, regionPage);
-  $: if (dataLoading) {
-    resetLastVisibleRegionIdsKey();
-  }
+  let visibleRegions = $derived(getVisibleRegions(regions, regionPage));
+  $effect.pre(() => {
+    if (dataLoading) {
+      resetLastVisibleRegionIdsKey();
+    }
+  });
 
-  $: {
+  $effect.pre(() => {
     const nextRegionListKey = buildRegionListKey(regions);
     const regionsChanged = nextRegionListKey !== lastRegionListKey;
     if (regionsChanged) {
@@ -83,16 +86,14 @@
       if (selectedIndex >= 0) {
         const nextPage = getRegionPageForIndex(selectedIndex);
         if (nextPage !== regionPage) {
-          regionPage = normalizeRegionPage(nextPage, regionPageCount);
+          requestedPage = nextPage;
         }
       }
     }
 
-    void lastRegionListKey;
-    void lastSelectedDataRegionId;
-  }
+  });
 
-  $: {
+  $effect.pre(() => {
     const nextVisibleRegionIdsKey = (Array.isArray(visibleRegions) ? visibleRegions : [])
       .map((region) => Number(region?.id || 0))
       .join(':');
@@ -103,8 +104,7 @@
         { silent: true }
       );
     }
-  }
-
+  });
 </script>
 
 <section class="space-y-3 min-w-0">
@@ -151,11 +151,11 @@
   {:else}
     <div class="space-y-2">
       {#each visibleRegions as region (`data-region-${region.id}`)}
-        {@const statusMeta = controller.getRegionStatusMeta(region.lastSyncStatus, region)}
-        {@const updateMeta = controller.getRegionUpdateMeta(region)}
-        {@const extractSummary = controller.getRegionExtractSummaryText(region)}
-        {@const showSyncError = !['queued', 'running'].includes(String(region?.lastSyncStatus || '').trim().toLowerCase())
-          && Boolean(region?.lastSyncError)}
+        {const statusMeta = $derived(controller.getRegionStatusMeta(region.lastSyncStatus, region))}
+        {const updateMeta = $derived(controller.getRegionUpdateMeta(region))}
+        {const extractSummary = $derived(controller.getRegionExtractSummaryText(region))}
+        {const showSyncError = $derived(!['queued', 'running'].includes(String(region?.lastSyncStatus || '').trim().toLowerCase())
+          && Boolean(region?.lastSyncError))}
         <UiPressableCard
           selected={selectedDataRegionId === region.id}
           className="data-region-card"

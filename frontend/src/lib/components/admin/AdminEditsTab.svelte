@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { onMount } from 'svelte';
 
   import {
     UiButton,
@@ -27,83 +27,76 @@
   import EditListFilters from './EditListFilters.svelte';
   import EditListItem from './EditListItem.svelte';
 
-  export let requestedEditId = null;
-  export let isMasterAdmin = false;
+  let { onEditIdChange = undefined, requestedEditId = null, isMasterAdmin = false } = $props();
 
   const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection', features: [] };
   const EDITS_PAGE_SIZE = 20;
-  const dispatch = createEventDispatcher();
   const msg = (error, fallback) => String(error?.message || fallback);
 
-  let edits = [];
-  let visibleEdits;
-  let activeEdits;
-  let syncedEdits;
-  let editsLoading = false;
-  let editsStatus;
-  let editsError = '';
-  let editsFilter = 'all';
-  let editsQuery = '';
-  let editsDateRange = undefined;
-  let editsUser = '';
-  let editsUsers = [];
-  let editsUserItems;
-  let editsFilterItems;
-  const reassignTargetTypeItems = [
-    { value: 'way', label: 'way' },
-    { value: 'relation', label: 'relation' }
-  ];
-  let editsPage = 1;
-  let editsTotal = 0;
-  let editsPageCount = 0;
-  let editsPageInfo;
-  let editsReloadTimer = null;
-  let editsRequestToken = 0;
-  let archivedEdits = [];
-  let archivedLoading = false;
-  let archivedError = '';
-  let archivedPage = 1;
-  let archivedTotal = 0;
-  let archivedPageCount = 0;
-  let archivedPageInfo;
-  let archivedReloadTimer = null;
-  let archivedRequestToken = 0;
-
-  let selectedEdit = null;
-  let selectedFeature = EMPTY_FEATURE_COLLECTION;
-  let detailLoading = false;
-  let detailStatus = '';
-  let detailPaneVisible = false;
-  let detailRequestToken = 0;
-  let fieldDecisions = {};
-  let fieldValues = {};
-  let moderationComment = '';
-  let moderationBusy = false;
-  let bulkModerationBusy = false;
-  let selectedEditIds = [];
-  let bulkSelectableEdits = [];
-  let selectedBulkEdits = [];
-  let showBulkSelection;
-  let reassignTargetType = 'way';
-  let reassignTargetId = '';
-  let reassignForce = false;
-  let previousRequestedEditId;
-
-  let centerByKey = new Map();
-  let editIdByKey;
-
-  $: editsUserItems = [
+  let edits = $state([]);
+  const visibleEdits = $derived(Array.isArray(edits) ? edits : []);
+  let editsLoading = $state(false);
+  let editsStatus = $state();
+  let editsError = $state('');
+  let editsFilter = $state('all');
+  let editsQuery = $state('');
+  let editsDateRange = $state(undefined);
+  let editsUser = $state('');
+  let editsUsers = $state([]);
+  let editsUserItems = $derived([
     { value: '', label: $t('admin.edits.userAll') },
     ...editsUsers.map((user) => ({ value: user, label: user }))
-  ];
-  $: editsFilterItems = [
+  ]);
+  let editsFilterItems = $derived([
     { value: 'all', label: $t('admin.edits.statusAll') },
     { value: 'pending', label: $t('admin.edits.statusPending') },
     { value: 'accepted', label: $t('admin.edits.statusAccepted') },
     { value: 'partially_accepted', label: $t('admin.edits.statusPartiallyAccepted') },
     { value: 'rejected', label: $t('admin.edits.statusRejected') },
     { value: 'superseded', label: $t('admin.edits.statusSuperseded') }
+  ]);
+  const reassignTargetTypeItems = [
+    { value: 'way', label: 'way' },
+    { value: 'relation', label: 'relation' }
   ];
+  let editsPage = $state(1);
+  let editsTotal = $state(0);
+  let editsPageCount = $state(0);
+  let editsPageInfo = $state();
+  let editsReloadTimer = null;
+  let editsRequestToken = 0;
+  let archivedEdits = $state([]);
+  const syncedEdits = $derived(Array.isArray(archivedEdits) ? archivedEdits : []);
+  let archivedLoading = $state(false);
+  let archivedError = $state('');
+  let archivedPage = $state(1);
+  let archivedTotal = $state(0);
+  let archivedPageCount = $state(0);
+  let archivedPageInfo = $state();
+  let archivedReloadTimer = null;
+  let archivedRequestToken = 0;
+
+  let selectedEdit = $state(null);
+  let selectedFeature = $state(EMPTY_FEATURE_COLLECTION);
+  let detailLoading = $state(false);
+  let detailStatus = $state('');
+  let detailPaneVisible = $state(false);
+  let detailRequestToken = 0;
+  let fieldDecisions = $state({});
+  let fieldValues = $state({});
+  let moderationComment = $state('');
+  let moderationBusy = $state(false);
+  let bulkModerationBusy = $state(false);
+  let selectedEditIds = $state([]);
+  const bulkSelectableEdits = $derived(visibleEdits.filter(isPendingEdit));
+  const selectedBulkEdits = $derived(resolveSelectedEdits(bulkSelectableEdits, selectedEditIds));
+  let showBulkSelection = $derived(bulkSelectableEdits.length > 0 || selectedBulkEdits.length > 0 || bulkModerationBusy);
+  let reassignTargetType = $state('way');
+  let reassignTargetId = $state('');
+  let reassignForce = $state(false);
+  let previousRequestedEditId = $state();
+
+  let centerByKey = $state(new Map());
 
   function normalizeEditId(value) {
     const numeric = Number(value || 0);
@@ -118,7 +111,7 @@
     return String(item?.status || '').trim().toLowerCase() === 'pending' && !isSyncedArchiveEdit(item);
   }
 
-  function resolveSelectedEdits(sourceEdits = activeEdits, selectedIds = selectedEditIds) {
+  function resolveSelectedEdits(sourceEdits = visibleEdits, selectedIds = selectedEditIds) {
     if (!Array.isArray(sourceEdits) || !Array.isArray(selectedIds) || selectedIds.length === 0) {
       return [];
     }
@@ -324,9 +317,6 @@
       await maybeOpenRequestedEdit(normalizeEditId(requestedEditId));
     } catch (error) {
       edits = [];
-      visibleEdits = [];
-      activeEdits = [];
-      syncedEdits = [];
       editsTotal = 0;
       editsPageCount = 0;
       editsError = msg(error, translateNow('admin.edits.loadFailed'));
@@ -374,7 +364,7 @@
   }
 
   function notifyEditIdChange(editId) {
-    dispatch('editidchange', { editId: normalizeEditId(editId) });
+    onEditIdChange?.(normalizeEditId(editId));
   }
 
   async function openEdit(editId, options = {}) {
@@ -628,11 +618,7 @@
     await openEdit(editId, { syncUrl: false });
   }
 
-  $: {
-    visibleEdits = Array.isArray(edits) ? edits : [];
-    activeEdits = visibleEdits;
-    syncedEdits = Array.isArray(archivedEdits) ? archivedEdits : [];
-
+  const editIdByKey = $derived.by(() => {
     const nextEditIdByKey = new Map();
     for (const item of visibleEdits) {
       const key = getEditKey(item);
@@ -640,8 +626,10 @@
         nextEditIdByKey.set(key, Number(item.id || item.editId || 0));
       }
     }
-    editIdByKey = nextEditIdByKey;
+    return nextEditIdByKey;
+  });
 
+  $effect.pre(() => {
     if (editsError) {
       editsStatus = editsError;
     } else if (editsLoading) {
@@ -655,16 +643,13 @@
     archivedPageInfo = archivedPageCount > 0
       ? translateNow('admin.edits.pageInfo', { page: archivedPage, pages: archivedPageCount })
       : '';
-  }
+  });
 
-  $: bulkSelectableEdits = Array.isArray(activeEdits) ? activeEdits.filter(isPendingEdit) : [];
-  $: selectedBulkEdits = resolveSelectedEdits(bulkSelectableEdits, selectedEditIds);
-  $: showBulkSelection = bulkSelectableEdits.length > 0 || selectedBulkEdits.length > 0 || bulkModerationBusy;
-  $: pruneSelectedEdits();
+  $effect.pre(() => {
+    pruneSelectedEdits();
+  });
 
-  $: dispatch('summary', { total: editsTotal + archivedTotal, visible: activeEdits.length, archived: archivedTotal });
-
-  $: {
+  $effect.pre(() => {
     const nextRequestedEditId = normalizeEditId(requestedEditId);
     if (nextRequestedEditId !== previousRequestedEditId) {
       const previous = previousRequestedEditId;
@@ -675,10 +660,9 @@
         closeEditPanel({ syncUrl: false });
       }
     }
-    void previousRequestedEditId;
-  }
+  });
 
-  $: selectedEditIsReadOnly = isSyncedArchiveEdit(selectedEdit);
+  let selectedEditIsReadOnly = $derived(isSyncedArchiveEdit(selectedEdit));
 
   onMount(() => {
     void refreshAllEdits();
@@ -738,7 +722,7 @@
       {visibleEdits}
       {centerByKey}
       {editIdByKey}
-      on:openedit={(event) => openEdit(event.detail?.editId)}
+      onOpenEdit={(editId) => openEdit(editId)}
     />
 
     <UiTable
@@ -767,12 +751,12 @@
       <UiTableBody>
         {#if editsLoading}
           <EditsSkeletonRows rows={EDITS_PAGE_SIZE} showSelection={showBulkSelection} showMarker={false} idLabel={$t('admin.edits.id')} />
-        {:else if activeEdits.length === 0}
+        {:else if visibleEdits.length === 0}
           <UiTableRow>
             <UiTableCell colspan={showBulkSelection ? 6 : 5} className="ui-text-subtle">{$t('admin.empty')}</UiTableCell>
           </UiTableRow>
         {:else}
-          {#each activeEdits as edit (`${edit.id || edit.editId}`)}
+          {#each visibleEdits as edit (`${edit.id || edit.editId}`)}
             <EditListItem
               edit={edit}
               selected={selectedEditIds.includes(getEditId(edit))}

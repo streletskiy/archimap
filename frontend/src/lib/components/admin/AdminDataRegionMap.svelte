@@ -9,11 +9,13 @@
   import { loadMapRuntime } from '$lib/services/map-runtime';
   import { focusMapOnGeometry } from '$lib/utils/map-geometry';
 
-  export let controller;
-  export let regions = [];
-  export let draft = {};
-  export let selectedRegionId = null;
-  export let disabled = false;
+  let {
+    controller,
+    regions = [],
+    draft = {},
+    selectedRegionId = null,
+    disabled = false
+  } = $props();
 
   const REGIONS_SOURCE_ID = 'admin-data-regions-source';
   const REGIONS_FILL_LAYER_ID = 'admin-data-regions-fill';
@@ -21,18 +23,18 @@
   const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection', features: [] };
   const DEFAULT_FEATURE_TONE = 'missing';
 
-  let mapEl;
-  let map = null;
-  let maplibregl = null;
+  let mapEl = $state();
+  let map = $state.raw(null);
+  let maplibregl = $state(null);
   let mapRuntimePromise = null;
   let mapInitNonce = 0;
-  let sourceGeoJson = EMPTY_FEATURE_COLLECTION;
-  let mapLoading = true;
-  let mapError = '';
-  let hasInitialFit = false;
-  let lastFocusedDraftKey;
-  let mapBootstrapRequested;
-  let regionById = new Map();
+  let sourceGeoJson = $state.raw(EMPTY_FEATURE_COLLECTION);
+  let mapLoading = $state(true);
+  let mapError = $state('');
+  let hasInitialFit = $state(false);
+  let lastFocusedDraftKey = $state();
+  let mapBootstrapRequested = $state();
+  const regionById = $derived(buildRegionIdLookup(regions));
   let featureById = new Map();
   let featureAreaById = new Map();
   let featureIdsBySlug = new Map();
@@ -40,7 +42,7 @@
   let toneStateByFeatureId = new Map();
   let selectedFeatureIds = [];
   let hoveredFeatureId = null;
-  let hoveredFeatureMeta = null;
+  let hoveredFeatureMeta = $state(null);
   const mapStyleSync = createMapStyleSyncController({
     getMap: () => map,
     getTheme: () => (isDarkTheme() ? 'dark' : 'light'),
@@ -688,29 +690,35 @@
     resetTrackedFeatureStates();
   }
 
-  $: regionById = buildRegionIdLookup(regions);
+  $effect.pre(() => {
+    if (map?.getSource(REGIONS_SOURCE_ID)) {
+      sourceGeoJson;
+      syncMapSource(sourceGeoJson, { resetFeatureState: true });
+    }
+  });
 
-  $: if (map?.getSource(REGIONS_SOURCE_ID)) {
-    sourceGeoJson;
-    syncMapSource(sourceGeoJson, { resetFeatureState: true });
-  }
+  $effect.pre(() => {
+    if (map?.getSource(REGIONS_SOURCE_ID)) {
+      sourceGeoJson;
+      syncRegionFeatureToneStates(regions);
+    }
+  });
 
-  $: if (map?.getSource(REGIONS_SOURCE_ID)) {
-    sourceGeoJson;
-    syncRegionFeatureToneStates(regions);
-  }
+  $effect.pre(() => {
+    if (map?.getSource(REGIONS_SOURCE_ID)) {
+      sourceGeoJson;
+      regionById;
+      syncSelectedFeatureStates(draft, selectedRegionId);
+    }
+  });
 
-  $: if (map?.getSource(REGIONS_SOURCE_ID)) {
-    sourceGeoJson;
-    regionById;
-    syncSelectedFeatureStates(draft, selectedRegionId);
-  }
+  $effect.pre(() => {
+    if (map && !hasInitialFit && sourceGeoJson.features.length > 0) {
+      fitAllFeatures();
+    }
+  });
 
-  $: if (map && !hasInitialFit && sourceGeoJson.features.length > 0) {
-    fitAllFeatures();
-  }
-
-  $: {
+  $effect.pre(() => {
     const nextDraftKey = buildDraftKey(draft);
     if (!nextDraftKey) {
       lastFocusedDraftKey = '';
@@ -724,14 +732,14 @@
       }
       lastFocusedDraftKey = nextDraftKey;
     }
-    void lastFocusedDraftKey;
-  }
+  });
 
-  $: if (mapEl && !mapBootstrapRequested) {
-    mapBootstrapRequested = true;
-    void Promise.all([loadRegionsGeoJson(), ensureMap()]);
-  }
-  $: void mapBootstrapRequested;
+  $effect.pre(() => {
+    if (mapEl && !mapBootstrapRequested) {
+      mapBootstrapRequested = true;
+      void Promise.all([loadRegionsGeoJson(), ensureMap()]);
+    }
+  });
 
   onMount(() => {
     const observer = new MutationObserver(() => {

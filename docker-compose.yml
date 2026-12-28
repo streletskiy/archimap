@@ -96,7 +96,7 @@ services:
         condition: service_started
 
   planetiler:
-    image: ${PLANETILER_IMAGE:-streletskiy/archimap:planetiler-0.11.2-r2}
+    image: ${PLANETILER_IMAGE:-streletskiy/archimap:planetiler-0.11.2-r3}
     container_name: archimap-planetiler
     restart: unless-stopped
     logging: *logging

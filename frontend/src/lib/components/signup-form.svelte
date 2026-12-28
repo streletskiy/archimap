@@ -4,17 +4,19 @@
   import { t } from '$lib/i18n/index';
   import AuthVisualPane from '$lib/components/shell/AuthVisualPane.svelte';
 
-  export let firstName = '';
-  export let lastName = '';
-  export let email = '';
-  export let password = '';
-  export let passwordConfirm = '';
-  export let pending = false;
-  export let termsHref = '/info?tab=legal&doc=terms';
-  export let privacyHref = '/info?tab=legal&doc=privacy';
-  export let onsubmit = undefined;
-  export let onclose = undefined;
-  export let onswitch = undefined;
+  let {
+    firstName = $bindable(''),
+    lastName = $bindable(''),
+    email = $bindable(''),
+    password = $bindable(''),
+    passwordConfirm = $bindable(''),
+    pending = false,
+    termsHref = '/info?tab=legal&doc=terms',
+    privacyHref = '/info?tab=legal&doc=privacy',
+    onsubmit = undefined,
+    onclose = undefined,
+    onswitch = undefined
+  } = $props();
 
   function handleSubmit(event) {
     onsubmit?.(event);
@@ -35,7 +37,7 @@
     </UiButton>
 
     <div class="grid p-0 md:min-h-[35rem] md:grid-cols-2">
-      <form class="flex h-full flex-col justify-center p-6 md:p-8" on:submit={handleSubmit}>
+      <form class="flex h-full flex-col justify-center p-6 md:p-8" onsubmit={handleSubmit}>
         <div class="grid gap-6">
           <!-- Header -->
           <div class="grid gap-1.5 text-center">
@@ -117,7 +119,7 @@
               <button
                 type="button"
                 class="auth-link-inline font-bold ui-text-emphasis"
-                on:click={() => onswitch?.()}
+                onclick={() => onswitch?.()}
               >
                 {$t('header.tabLogin')}
               </button>
