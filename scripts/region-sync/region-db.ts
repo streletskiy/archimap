@@ -96,11 +96,8 @@ function buildPostgresRegionExportQuery({ regionSql = '$1' } = {}) {
 
 // Match against the entire region even during a windowed rebuild. A part can
 // touch its outline, but crossing it or having two possible parents is ambiguous.
-function parentRoofTagsSql(feature, tags, regionSql) {
+function parentAppearanceTagsSql(feature, regionSql) {
   return `CASE WHEN ${feature}.feature_kind = 'building_part'
-      AND ${tags} NOT LIKE '%"roof:shape"%'
-      AND ${tags} NOT LIKE '%"building:roof:shape"%'
-      AND ${tags} NOT LIKE '%"building:shape"%'
     THEN (
       SELECT CASE WHEN count(*) = 1 THEN min(outline.tags_json) END
       FROM osm.building_contours outline
@@ -126,7 +123,7 @@ function buildPostgresRegionBaseGeojsonExportQuery({
       rm.osm_type,
       rm.osm_id,
       rm.tags_json,
-      ${parentRoofTagsSql('rm', 'rm.tags_json', regionSql)} AS parent_tags_json,
+      ${parentAppearanceTagsSql('rm', regionSql)} AS parent_tags_json,
       rm.feature_kind,
       rm.geometry_json,
       rm.min_lon,
@@ -254,7 +251,7 @@ function buildPostgresRegionRenderFeatureExportQuery({ regionSql = '$1' } = {}) 
       rf.osm_id,
       rf.feature_kind,
       bc.tags_json,
-      ${parentRoofTagsSql('rf', 'bc.tags_json', regionSql)} AS parent_tags_json,
+      ${parentAppearanceTagsSql('rf', regionSql)} AS parent_tags_json,
       ST_AsGeoJSON(rf.geom)::text AS geometry_json,
       rf.render_height_m,
       rf.render_min_height_m,

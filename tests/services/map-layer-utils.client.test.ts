@@ -595,6 +595,25 @@ test('applyLabelLayerVisibility does not force hidden ferry labels visible again
   assert.equal(map.layers.get('Road labels').layout.visibility, 'visible');
 });
 
+test('switching basemaps preserves live regional and Overpass building sources and their layers', async () => {
+  const { preserveBuildingLayers } = await loadMapLayerUtils();
+  const regional = { type: 'vector', url: 'pmtiles://example' };
+  const overpass = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+  const walls = { id: 'walls', source: 'region-buildings-2' };
+  const parts = { id: 'parts', source: 'overpass-buildings-source' };
+  const previous = {
+    sources: { old: {}, 'region-buildings-2': regional, 'overpass-buildings-source': overpass },
+    layers: [{ id: 'old', source: 'old' }, walls, parts]
+  };
+  const next = { sources: { base: {} }, layers: [{ id: 'base', source: 'base' }] };
+  const style = preserveBuildingLayers(previous, next);
+  assert.equal(style.sources['region-buildings-2'], regional);
+  assert.equal(style.sources['overpass-buildings-source'], overpass);
+  assert.equal(style.sources.old, undefined);
+  assert.deepEqual(style.layers, [next.layers[0], walls, parts]);
+  assert.equal(preserveBuildingLayers(undefined, next), next);
+});
+
 test('3D walls and roofs cover basemap labels across source and mode changes', async () => {
   const { syncBaseLabelLayerOrder } = await loadMapLayerUtils();
   for (const sources of [

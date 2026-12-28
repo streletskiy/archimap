@@ -540,6 +540,16 @@ export function bringSearchResultsLayersToFront(map) {
   }
 }
 
+// Keep the building tile managers alive across basemap switches. Dropping
+// these sources clears both the visible walls and the roof module's tile feed.
+export function preserveBuildingLayers(previous, next) {
+  if (!previous?.sources) return next;
+  const sources = Object.fromEntries(Object.entries(previous.sources).filter(([id]) =>
+    id === OVERPASS_BUILDING_SOURCE_ID || /^region-buildings-\d+$/.test(id)));
+  const layers = previous.layers.filter(layer => Object.hasOwn(sources, layer.source));
+  return { ...next, sources: { ...next.sources, ...sources }, layers: [...next.layers, ...layers] };
+}
+
 export function syncBaseLabelLayerOrder(map, { buildings3dEnabled = false, activeRegions = [] } = {}) {
   if (!map) return;
   const layers = map.getStyle()?.layers || [];

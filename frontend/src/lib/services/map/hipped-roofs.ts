@@ -4,6 +4,7 @@ import {
 import { SkeletonBuilder } from 'straight-skeleton';
 import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import { BUILDING_FILLS } from '$shared/building-appearance';
+import { registerRoofMaterial } from './building-roofs.js';
 
 type Point = [number, number];
 type Footprint = { centroid: LngLat; polygons: LngLat[][][]; properties: Record<string, unknown> };
@@ -169,7 +170,7 @@ function removeTileSeams(ring: Point[]) {
 function followEaves(f: Footprint, props: Roof, original: Built): Built | null {
   const { normals } = original.mesh;
   if (f.polygons.length !== 1 || props.direction != null || props.orientation === 'across') return null;
-  if (props.shape === 'hipped' && (props.orientation != null ||
+  if ((props.shape === 'hipped' || props.shape === 'mansard') && (props.orientation != null ||
       !normals.some((n, i) => i % 3 === 1 && Math.abs(n) < 1e-6))) return null;
   if (f.polygons[0].reduce((n, ring) => n + ring.length, 0) > MAX_VERTICES) return null;
   const origin = originAt(f.centroid);
@@ -211,6 +212,21 @@ function ringArea(ring: Point[]) {
   return Math.abs(ShapeUtils.area(ring.map(([x, z]) => new Vector2(x, z))));
 }
 
+// Match the two slopes of the landmarks mansard profile. Split each triangle
+// at one third of the local run so the slope break stays level around corners.
+function addMansardFace(mesh: Mesh, points: Vector3[], height: number) {
+  const [a, b, c] = points.sort((p, q) => p.y - q.y);
+  const bend = height / 3;
+  const lift = (p: Vector3) => new Vector3(p.x, Math.min(1.8 * p.y, 0.4 * height + 0.6 * p.y), p.z);
+  const low = lift(a), middle = lift(b), high = lift(c);
+  if (c.y <= bend || a.y >= bend) return addFace(mesh, low, middle, high);
+  const split = (p: Vector3, q: Vector3) => lift(p.clone().lerp(q, (bend - p.y) / (q.y - p.y)));
+  const edge = split(a, c);
+  const other = b.y < bend ? split(b, c) : split(a, b);
+  return addFace(mesh, low, edge, other) + addFace(mesh, high, edge, other)
+    + addFace(mesh, b.y < bend ? low : high, middle, other);
+}
+
 // Every face starts at its own wall, including the edges of courtyards.
 // Preserve tagged height and the plugin's cap on total building height.
 function buildSkeleton(rings: Point[][], props: Roof, original: Built): Built | null {
@@ -228,7 +244,9 @@ function buildSkeleton(rings: Point[][], props: Roof, original: Built): Built | 
       new Vector3(p.X, skeleton.Distances.get(p) * roofHeight / run, p.Y));
     const faces = ShapeUtils.triangulateShape(points.map((p) => new Vector2(p.x, p.z)), []);
     for (const [i, j, k] of faces) {
-      covered += addFace(mesh, points[i], points[j], points[k]);
+      covered += props.shape === 'mansard'
+        ? addMansardFace(mesh, [points[i], points[j], points[k]], roofHeight)
+        : addFace(mesh, points[i], points[j], points[k]);
     }
   }
   // Never replace a complete roof with a partial triangulation.
@@ -252,12 +270,22 @@ function paintRoof(mesh: Mesh, properties: Footprint['properties'], props: Roof)
 }
 
 class BuildingRoofs extends RoofsModule {
+  private unregisterMaterial?: () => void;
+
+  override onRemove() {
+    this.unregisterMaterial?.();
+    this.unregisterMaterial = undefined;
+    super.onRemove();
+  }
+
   override onAdd(ctx: Parameters<RoofsModule['onAdd']>[0]) {
     super.onAdd(ctx);
     // Only the roof scene uses Three.js lighting. Keep its sun and sky
     // neutral like MapLibre's walls while retaining the relief of each slope.
     ctx.scene.traverse((node) => {
-      if (node.isDirectionalLight) {
+      if (node.isMesh && node.material?.isMeshStandardMaterial) {
+        this.unregisterMaterial = registerRoofMaterial(ctx.map, node.material);
+      } else if (node.isDirectionalLight) {
         node.color.setHex(0xffffff);
         node.intensity = 2;
       } else if (node.isHemisphereLight) {
@@ -279,7 +307,7 @@ export function createRoofModule(options: RoofsLayerOptions) {
       const original = build(f, props, attached);
       if (!original) return null;
       let built = original;
-      if (props.shape === 'hipped' || props.shape === 'gabled') {
+      if (props.shape === 'hipped' || props.shape === 'gabled' || props.shape === 'mansard') {
         try {
           built = followEaves(f, props, original) ?? original;
         } catch {

@@ -52,6 +52,14 @@ function roofShape(tags: Record<string, unknown>) {
   return String(tags['roof:shape'] ?? tags['building:roof:shape'] ?? tags['building:shape'] ?? '').trim().toLowerCase();
 }
 
+function facadeColorTag(tags?: Record<string, unknown>) {
+  return tags?.['building:colour'] ?? tags?.['building:color'] ?? tags?.colour;
+}
+
+function roofColorTag(tags?: Record<string, unknown>) {
+  return tags?.['roof:colour'] ?? tags?.['roof:color'] ?? tags?.['building:roof:colour'] ?? tags?.['building:roof:color'];
+}
+
 export function buildingAppearance(
   tags: Record<string, unknown>,
   top: number,
@@ -60,18 +68,17 @@ export function buildingAppearance(
   parent?: Record<string, unknown>
 ): Appearance {
   const props: Appearance = {};
-  const facade = color(tags['building:colour'] ?? tags['building:color'] ?? tags.colour);
+  // Facade, roof colour and shape are independent overrides, including on flat
+  // parts. Never derive facade colour from the roof or inherit the outline height.
+  const facade = color(facadeColorTag(tags) ?? facadeColorTag(parent));
   if (facade) props.render_facade_color = facade;
   if (suppressRoof || !(top > base)) return props;
 
-  // Only an unambiguous enclosing outline can supply a missing shape.
-  // A part's own shape (including flat) wins. Its height and facade are local.
+  const roof = color(roofColorTag(tags) ?? roofColorTag(parent));
+  if (roof) props.render_roof_color = roof;
   const ownShape = roofShape(tags);
   const inherited = !ownShape && parent && shapes.has(roofShape(parent).replaceAll('-', '_')) ? parent : undefined;
   const shape = ownShape || (inherited ? roofShape(inherited) : '');
-  const roof = color(tags['roof:colour'] ?? tags['roof:color'] ?? tags['building:roof:colour'] ??
-    inherited?.['roof:colour'] ?? inherited?.['roof:color'] ?? inherited?.['building:roof:colour']);
-  if (roof) props.render_roof_color = roof;
   if (!shapes.has(shape.replaceAll('-', '_'))) return props;
 
   // An explicit height includes the roof, whereas building:levels counts only

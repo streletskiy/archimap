@@ -227,6 +227,31 @@ test('the five Lubyanka courtyards have local ridges after stitching tile seams'
   assert.equal(roofs.build(footprint, { ...props, roofHeight: 3 }).roofHeight, 3);
 });
 
+test('Minina 15B has a two-slope mansard along both wings without raised vertical walls', async () => {
+  const roofs = await loadRoofModule();
+  // OpenStreetMap contributors, way 152696525. Tile ring in 1e-7 degree offsets.
+  const ring = [
+    [-8360, 1081], [-6898, 709], [-6724, 924], [-139, -749], [-273, -905],
+    [1202, -1277], [2114, -169], [1430, 2], [2503, 1289], [2731, 1229],
+    [3455, 2107], [3669, 2055], [4380, 2917], [4595, 2858], [5413, 3847],
+    [4984, 3958], [4917, 3876], [4193, 4062], [3911, 3735], [3562, 3824],
+    [3428, 3668], [2784, 3832], [2154, 3073], [1738, 3185], [1336, 2702],
+    [1577, 2642], [1349, 2367], [920, 2478], [411, 1876], [746, 1794],
+    [531, 1534], [-19, 1675], [-595, 991], [-1199, 1147], [-1279, 1051],
+    [-1883, 1207], [-1735, 1371], [-2687, 1601], [-2821, 1430], [-3693, 1653],
+    [-3559, 1824], [-4431, 2047], [-4565, 1884], [-6791, 2441], [-6952, 2233],
+    [-7328, 2330], [-8360, 1081]
+  ].map(([x, y]) => [44.019 + x / 1e7, 56.3264 + y / 1e7]);
+  const footprint = { id: 152696525, centroid: [44.018958, 56.32638], polygons: [[ring]], properties: {} };
+  const props = { shape: 'mansard', height: 22.4, minHeight: 0, roofAbove: true, wallColor: '#d3d3d1' };
+  const { mesh, roofHeight } = roofs.build(footprint, props);
+  assert.ok(roofHeight > 4.6 && roofHeight < 4.9);
+  const slopes = mesh.normals.filter((_, i) => i % 3 === 1);
+  assert.ok(slopes.every(n => n > 0));
+  assert.ok(slopes.some(n => n < 0.75) && slopes.some(n => n > 0.9));
+  assert.equal(roofs.build(footprint, { ...props, roofHeight: 3 }).roofHeight, 3);
+});
+
 test('hipped roofs leave the inner courtyard open', async () => {
   const roofs = await loadRoofModule();
   const square = (d) => [[-d, -d], [d, -d], [d, d], [-d, d], [-d, -d]];
@@ -315,7 +340,14 @@ test('building-renderer-maplibre adds region layers through the backend contract
   assert.equal(evaluate(initialColor, {}), 'rgba(211,211,209,1)');
   assert.equal(evaluate(initialColor, { render_roof_color: '#ff0000' }), 'rgba(211,211,209,1)');
   for (const theme of ['light', 'dark', 'light']) {
-    renderer.applyBuildingThemePaint({ map, theme, extrusionLayerIds: [wallIds[0]], partExtrusionLayerIds: [wallIds[1]] });
+    const layers = { map, theme, extrusionLayerIds: [wallIds[0]], partExtrusionLayerIds: [wallIds[1]] };
+    renderer.applyBuildingThemePaint({ ...layers, colorsEnabled: false });
+    for (const id of wallIds) {
+      assert.equal(map.getLayer(id).paint['fill-extrusion-color'], theme === 'dark' ? '#64748b' : '#d3d3d1');
+    }
+    assert.equal(cap.layout.visibility, 'none');
+    renderer.applyBuildingThemePaint({ ...layers, colorsEnabled: true });
+    assert.equal(cap.layout.visibility, 'visible');
     for (const id of wallIds) {
       const paint = map.getLayer(id).paint['fill-extrusion-color'];
       assert.equal(evaluate(paint, kremlin), 'rgba(156,106,106,1)');

@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, onMount } from 'svelte';
   import { fly } from 'svelte/transition';
+  import PaintbrushVertical from '@lucide/svelte/icons/paintbrush-vertical';
   import { UiButton, UiSelect, UiSwitch } from '$lib/components/base';
   import ArchitectureIcon from '$lib/components/icons/ArchitectureIcon.svelte';
   import Buildings3dIcon from '$lib/components/icons/Buildings3dIcon.svelte';
@@ -12,9 +13,11 @@
   import { session } from '$lib/stores/auth';
   import {
     mapBuildingPartsVisible,
+    mapBuildingColorsEnabled,
     mapBuildings3dEnabled,
     mapLabelsVisible,
     setMapBuildingPartsVisible,
+    setMapBuildingColorsEnabled,
     setMapBuildings3dEnabled,
     setMapLabelsVisible,
     syncMapVisibilityFromStorage
@@ -172,6 +175,20 @@
           checked={$mapBuildings3dEnabled}
           aria-label={$mapBuildings3dEnabled ? $t('header.buildings3dHide') : $t('header.buildings3dShow')}
           onchange={(event) => applyBuildings3dEnabled(event.detail.checked)}
+        />
+      </div>
+    </div>
+
+    <div class="toggle-row">
+      <span>{$t('header.buildingColors')}</span>
+      <div class="switch-row">
+        <span class="switch-icon" aria-hidden="true">
+          <PaintbrushVertical size={24} />
+        </span>
+        <UiSwitch
+          checked={$mapBuildingColorsEnabled}
+          aria-label={$t('header.buildingColors')}
+          onchange={(event) => setMapBuildingColorsEnabled(event.detail.checked)}
         />
       </div>
     </div>
