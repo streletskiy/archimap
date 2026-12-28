@@ -221,7 +221,12 @@ function buildDifferenceGeometry(
   }
   try {
     const clipMask = clipGeometries.length === 1 ? clipGeometries[0] : polygonClipping.union(...clipGeometries);
-    const difference = clipMask ? polygonClipping.difference(subject, clipMask) : subject;
+    // Bounds alone also match neighbours of diagonal or concave footprints.
+    // As in the PostGIS export, a point or edge contact is not a building part.
+    if (!clipMask || !polygonClipping.intersection(subject, clipMask).length) {
+      return { ok: true, geometry: normalizePolygonGeometry(baseGeometry), unchanged: true };
+    }
+    const difference = polygonClipping.difference(subject, clipMask);
     return {
       ok: true,
       geometry: fromPolygonClippingMultiPolygon(difference)
@@ -618,7 +623,7 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
       building.feature?.geometry || null,
       containedParts.map((part) => part.geometry)
     );
-    if (!remainder.ok) continue;
+    if (!remainder.ok || remainder.unchanged) continue;
     properties[BUILDING_HIDE_BASE_WHEN_PARTS_PROPERTY] = 1;
     if (!remainder.geometry) continue;
     syntheticRemainders.push({

@@ -122,6 +122,8 @@ function buildPostgresRegionBaseGeojsonExportQuery({
              AND part.max_lon <= rm.max_lon
              AND part.min_lat >= rm.min_lat
              AND part.max_lat <= rm.max_lat
+             -- A diagonal footprint can enclose unrelated parts in its bbox.
+             AND ST_Relate(part.geom, rm.geom, '2********')
          )
         THEN 1
         ELSE 0
@@ -200,6 +202,7 @@ function buildPostgresRegionRemainderGeojsonExportQuery({
             AND part.max_lon <= b.max_lon
             AND part.min_lat >= b.min_lat
             AND part.max_lat <= b.max_lat
+            AND ST_Relate(part.geom, b.geom, '2********')
         ) part_union
         WHERE part_union.geom IS NOT NULL
       ) remainder

@@ -33,7 +33,8 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
   const before = source + '-filter-highlight-extrusion';
   const cap = source + '-flat-roofs';
   if (!map.getLayer(cap)) {
-    // A flat, zero-thickness top keeps facade paint off a roof with no colour tag.
+    // The extrusion already has a top in its facade colour. Cover it only
+    // when the flat roof has an explicit colour of its own.
     map.addLayer({
       id: cap,
       source,
@@ -43,7 +44,7 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
       filter: [
         'all',
         ['!', ['has', 'render_roof_shape']],
-        ['any', ['has', 'render_facade_color'], ['has', 'render_roof_color']],
+        ['has', 'render_roof_color'],
         buildVisibleBuildingSelectionScopeExpression()
       ] as unknown as Parameters<LibreMap['setFilter']>[1],
       paint: {

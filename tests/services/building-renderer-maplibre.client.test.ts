@@ -100,6 +100,63 @@ async function loadRoofModule() {
   return createRoofModule({ id: 'roofs', source: 'region', extrusionLayer: 'walls' });
 }
 
+test('untagged roofs inherit the facade independently of feature ID and theme', async () => {
+  const roofs = await loadRoofModule();
+  const ring = [[0, 0], [0.0002, 0], [0.0002, 0.0001], [0, 0.0001], [0, 0]];
+  const build = (id, properties, wallColor, roofColor) => roofs.build(
+    { id, centroid: [0, 0], polygons: [[ring]], properties },
+    { shape: 'gabled', height: 8, minHeight: 0, roofHeight: 2, wallColor, roofColor }
+  ).mesh;
+  const defaults = { render_roof_color: '#d3d3d1', render_roof_dark_color: '#64748b' };
+  for (const fill of Object.values(defaults)) {
+    const a = build(340473292, defaults, fill, fill);
+    const b = build(340473294, defaults, fill, fill);
+    assert.deepEqual(a.colors, b.colors);
+    const facade = build(1, defaults, '#9c6a6a', fill);
+    assert.notDeepEqual(facade.colors, a.colors);
+    assert.deepEqual(facade.colors, build(2, {}, '#9c6a6a', '#a05040').colors);
+    // Either theme grey can also be the literal colour of a tagged roof.
+    const tagged = build(3, { render_roof_color: fill, render_roof_dark_color: fill }, '#9c6a6a', fill);
+    const faces = new Set();
+    for (let i = 0; i < tagged.colors.length; i += 3) {
+      const vertical = Math.abs(tagged.normals[i + 1]) < 1e-6;
+      faces.add(vertical);
+      const expected = vertical ? facade : a;
+      assert.deepEqual(tagged.colors.slice(i, i + 3), expected.colors.slice(i, i + 3));
+    }
+    assert.equal(faces.size, 2);
+  }
+});
+
+test('a gable ridge follows the bend in the Kremlin wall west of Nikolskaya tower', async () => {
+  const roofs = await loadRoofModule();
+  // OpenStreetMap relation 2906519. Both long sides bend near the middle.
+  const ring = [
+    [43.999042, 56.3258237], [43.9990832, 56.3258211], [44.0001891, 56.3257497],
+    [44.001202, 56.3257179], [44.001186, 56.325759], [44.0001958, 56.3257897],
+    [43.9990423, 56.3258602], [43.999042, 56.3258237]
+  ];
+  const footprint = {
+    id: 2906519, centroid: [44.00019245, 56.3257697], polygons: [[ring]],
+    properties: { render_roof_color: '#808080', render_roof_dark_color: '#808080' }
+  };
+  const props = { shape: 'gabled', height: 12, minHeight: 0, wallColor: '#9c6a6a', roofColor: '#808080' };
+  for (const outline of [ring, [...ring].reverse()]) {
+    const { mesh, roofHeight } = roofs.build({ ...footprint, polygons: [[outline]] }, props);
+    assert.ok(roofHeight > 1.2 && roofHeight < 1.3);
+    const gables = mesh.normals.filter((n, i) => i % 9 === 1 && Math.abs(n) < 1e-6);
+    assert.equal(gables.length, 2);
+    const ridge = [];
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      const [x, y, z] = mesh.positions.slice(i, i + 3);
+      if (y === roofHeight) ridge.push([x, z]);
+    }
+    assert.ok(ridge.some(([x, z]) => Math.hypot(x, z) < 0.4));
+    assert.ok(ridge.some(([x]) => x < -65) && ridge.some(([x]) => x > 60));
+  }
+  assert.equal(roofs.build(footprint, { ...props, roofHeight: 1.8 }).roofHeight, 1.8);
+});
+
 test('hipped roofs meet the walls at both setbacks on Minina 18/3', async () => {
   const roofs = await loadRoofModule();
   // OpenStreetMap way 152696928, including the two projecting wings.
@@ -110,10 +167,11 @@ test('hipped roofs meet the walls at both setbacks on Minina 18/3', async () => 
     [44.0175694, 56.328222], [44.017505, 56.3281493], [44.0174063, 56.3280377],
     [44.0173926, 56.3280222]
   ];
-  const footprint = { id: 152696928, centroid: [44.017617, 56.328086], polygons: [[ring]] };
-  const props = { shape: 'hipped', height: 6.4, minHeight: 0, roofAbove: true };
+  const footprint = { id: 152696928, centroid: [44.017617, 56.328086], polygons: [[ring]], properties: {} };
+  const props = { shape: 'hipped', height: 6.4, minHeight: 0, roofAbove: true, wallColor: '#a47880' };
   const { mesh, roofHeight } = roofs.build(footprint, props);
   assert.ok(roofHeight > 5 && roofHeight < 5.5);
+  assert.equal(mesh.colors.length, mesh.positions.length);
   assert.ok(mesh.normals.every((n, i) => i % 3 !== 1 || n > 0));
   const eaves = new Set();
   for (let i = 0; i < mesh.positions.length; i += 3) {
@@ -130,10 +188,10 @@ test('hipped roofs leave the inner courtyard open', async () => {
   const roofs = await loadRoofModule();
   const square = (d) => [[-d, -d], [d, -d], [d, d], [-d, d], [-d, -d]];
   const footprint = {
-    id: 2, centroid: [0, 0], polygons: [[square(0.00015), square(0.00005).reverse()]]
+    id: 2, centroid: [0, 0], polygons: [[square(0.00015), square(0.00005).reverse()]], properties: {}
   };
   const { mesh, roofHeight } = roofs.build(footprint, {
-    shape: 'hipped', height: 12, minHeight: 0, roofAngle: 45
+    shape: 'hipped', height: 12, minHeight: 0, roofAngle: 45, wallColor: '#d3d3d1'
   });
   assert.ok(roofHeight > 5.5 && roofHeight < 5.6);
   assert.ok(mesh.normals.every((n, i) => i % 3 !== 1 || n > 0));
@@ -195,7 +253,14 @@ test('building-renderer-maplibre adds region layers through the backend contract
   const cap = map.getLayer('region-buildings-7-flat-roofs');
   assert.deepEqual(cap.paint['fill-extrusion-base'], cap.paint['fill-extrusion-height']);
   assert.deepEqual(cap.paint['fill-extrusion-color'], ['to-color', ['get', 'render_roof_color'], '#d3d3d1']);
-  const { createExpression } = require('../../frontend/node_modules/@maplibre/maplibre-gl-style-spec');
+  const { createExpression, featureFilter } = require('../../frontend/node_modules/@maplibre/maplibre-gl-style-spec');
+  const flatRoof = featureFilter(cap.filter, 'layers[0].filter');
+  const drawsCap = (properties) => flatRoof.filter(
+    { zoom: 17 }, { type: 'Polygon', properties: { feature_kind: 'building', ...properties } }
+  );
+  assert.equal(drawsCap({ render_facade_color: '#ff0000' }), false);
+  assert.equal(drawsCap({ render_roof_color: '#008000' }), true);
+  assert.equal(drawsCap({ render_roof_color: '#008000', render_roof_shape: 'hipped' }), false);
   const wallIds = ['region-buildings-7-extrusion', 'region-buildings-7-part-extrusion'];
   const evaluate = (paint, properties) => {
     const compiled = createExpression(paint, { type: 'color' });
@@ -205,6 +270,7 @@ test('building-renderer-maplibre adds region layers through the backend contract
   const kremlin = { render_facade_color: '#b22222' };
   assert.equal(evaluate(initialColor, kremlin), 'rgba(156,106,106,1)');
   assert.equal(evaluate(initialColor, {}), 'rgba(211,211,209,1)');
+  assert.equal(evaluate(initialColor, { render_roof_color: '#ff0000' }), 'rgba(211,211,209,1)');
   for (const theme of ['light', 'dark', 'light']) {
     renderer.applyBuildingThemePaint({ map, theme, extrusionLayerIds: [wallIds[0]], partExtrusionLayerIds: [wallIds[1]] });
     for (const id of wallIds) {
