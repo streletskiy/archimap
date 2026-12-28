@@ -59,12 +59,12 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
   const active = pending.get(map)!;
   const request = {};
   active.set(id, request);
-  void import('maplibre-landmarks').then(({ RoofsLayer }) => {
+  void import('./hipped-roofs.js').then(({ createRoofLayer }) => {
     if (active.get(id) !== request) return;
     active.delete(id);
     if (!map.getLayer(wallId) || map.getLayer(id)) return;
     const partId = source + '-part-extrusion';
-    const roofs = new RoofsLayer({
+    const roofs = createRoofLayer({
       id,
       source,
       extrusionLayer: [wallId, partId],
