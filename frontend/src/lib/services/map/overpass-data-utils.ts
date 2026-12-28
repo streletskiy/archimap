@@ -628,6 +628,9 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
       properties: {
         ...properties,
         feature_kind: 'building_remainder',
+        render_roof_shape: undefined,
+        render_roof_color: undefined,
+        render_roof_dark_color: undefined,
         [BUILDING_HIDE_BASE_WHEN_PARTS_PROPERTY]: 0
       }
     });

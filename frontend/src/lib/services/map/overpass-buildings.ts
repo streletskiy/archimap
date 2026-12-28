@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { buildingAppearance } from '$shared/building-appearance';
 import {
   estimateOverpassTileBytes,
   isOverpassTileFresh,
@@ -537,6 +538,7 @@ function normalizeTileFeature(feature: OverpassGeoJsonFeature, tileKey: string) 
       center_lat: payload.centerLat,
       render_height_m: payload.renderHeightMeters,
       render_min_height_m: payload.renderMinHeightMeters,
+      ...buildingAppearance(payload.sourceTags, payload.renderHeightMeters, payload.renderMinHeightMeters),
       [BUILDING_HIDE_BASE_WHEN_PARTS_PROPERTY]: 0,
       search_text: payload.searchText,
       tile_keys: [tileKey],

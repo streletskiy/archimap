@@ -73,6 +73,12 @@ test('dirty bounds preserve old/new footprints, whole parents, shared membership
     await f.client.query(`UPDATE osm.building_contours SET tags_json=(tags_json::jsonb || '{"name":"metadata only"}')::text WHERE osm_id=$1`, [firstParent]);
     assert.equal((await f.state()).data_revision, originalRevision);
     assert.deepEqual((await f.state()).dirty_bounds, []);
+    for (const change of [{ 'roof:shape': 'gabled' }, { 'roof:colour': 'grey' }, { 'building:colour': 'red' }]) {
+      await f.client.query('UPDATE osm.building_contours SET tags_json=(tags_json::jsonb || $2::jsonb)::text WHERE osm_id=$1',
+        [part, JSON.stringify(change)]);
+      for (const region of f.regionIds) containsBounds(await f.state(region), [10, 10, 20, 20]);
+      await f.clean();
+    }
     await f.client.query(`UPDATE osm.building_contours SET min_lon=31,min_lat=11,max_lon=32,max_lat=12,
       geom=ST_Multi(ST_MakeEnvelope(31,11,32,12,4326)) WHERE osm_id=$1`, [part]);
     for (const region of f.regionIds) {

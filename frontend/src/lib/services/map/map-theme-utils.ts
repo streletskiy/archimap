@@ -1,4 +1,5 @@
 import { BLACK, WHITE, layers } from '@protomaps/basemaps';
+import { BUILDING_FILLS } from '$shared/building-appearance';
 import { getRuntimeConfig } from '../config.js';
 import {
   CUSTOM_BASEMAP_TILEJSON_PROXY_URL,
@@ -92,14 +93,14 @@ const CUSTOM_BASEMAP_LIGHT_PATH_WIDTH = {
 
 export const BUILDING_THEME = Object.freeze({
   light: {
-    fillColor: '#d3d3d1',
+    fillColor: BUILDING_FILLS.light,
     fillOpacity: 1,
     lineColor: '#a9a9a9',
     lineWidth: 0.9,
     lineOpacity: 1
   },
   dark: {
-    fillColor: '#64748b',
+    fillColor: BUILDING_FILLS.dark,
     fillOpacity: 1,
     lineColor: '#94a3b8',
     lineWidth: 1,

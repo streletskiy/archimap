@@ -129,13 +129,22 @@ test('building-renderer-maplibre adds region layers through the backend contract
   assert.equal(map.getLayer('region-buildings-7-fill').layout.visibility, 'none');
   assert.equal(map.getLayer('region-buildings-7-part-extrusion').layout.visibility, 'visible');
   assert.equal(map.getLayer('region-buildings-7-part-fill').layout.visibility, 'none');
+  const originalHeight = ['coalesce', ['to-number', ['get', 'render_height_m']], 0];
   assert.deepEqual(map.getLayer('region-buildings-7-extrusion').paint, {
-    'fill-extrusion-color': '#d3d3d1',
+    'fill-extrusion-color': ['to-color', ['get', 'render_facade_color'], '#d3d3d1'],
     'fill-extrusion-opacity': 1,
     'fill-extrusion-base': ['coalesce', ['to-number', ['get', 'render_min_height_m']], 0],
-    'fill-extrusion-height': ['coalesce', ['to-number', ['get', 'render_height_m']], 0],
+    'fill-extrusion-height': [
+      'case',
+      ['>', ['coalesce', ['feature-state', 'landmarks:roof'], 0], 0],
+      ['coalesce', ['get', 'render_roof_top_m'], originalHeight],
+      originalHeight
+    ],
     'fill-extrusion-vertical-gradient': false
   });
+  const cap = map.getLayer('region-buildings-7-flat-roofs');
+  assert.deepEqual(cap.paint['fill-extrusion-base'], cap.paint['fill-extrusion-height']);
+  assert.deepEqual(cap.paint['fill-extrusion-color'], ['to-color', ['get', 'render_roof_color'], '#d3d3d1']);
 });
 
 test('building-renderer-maplibre switches building overlays in 3d mode', async () => {

@@ -4,14 +4,19 @@ const { once } = require('events');
 const { moveFileSync } = require('../../src/lib/server/utils/fs');
 const { deriveLevelsTextFromSourceTags } = require('../../src/lib/server/services/building-filter-query.service');
 const { parseNumericFilterValue } = require('../../src/lib/server/utils/filter-sql-builder');
+const { buildingAppearance } = require('../../src/lib/shared/building-appearance');
 
-function formatFilterProperties(tagsJson) {
-  let tags: LooseRecord = {};
-  try { tags = typeof tagsJson === 'string' ? JSON.parse(tagsJson) : tagsJson || {}; } catch { /* malformed upstream tags */ }
+function formatTagProperties(tags, top, base, suppressRoof) {
   const value = deriveLevelsTextFromSourceTags(tags) ?? tags['building:levels'] ?? tags.levels;
   const text = value == null ? '' : String(value).trim().toLowerCase();
   const number = parseNumericFilterValue(text);
-  return `"filter_schema":1,"filter_levels":${JSON.stringify(text)},"filter_levels_num":${Number.isFinite(number) ? number : 'null'},`;
+  const appearance = buildingAppearance(tags, top, base, suppressRoof);
+  return JSON.stringify({
+    filter_schema: 1,
+    filter_levels: text,
+    filter_levels_num: Number.isFinite(number) ? number : null,
+    ...appearance
+  }).slice(1, -1) + ',';
 }
 
 const NDJSON_STREAM_HIGH_WATER_MARK = 1024 * 1024;
@@ -246,6 +251,7 @@ function deriveFeatureKindFromTagsJson(tagsJson) {
 }
 
 function parseTagsJsonObject(tagsJson) {
+  if (tagsJson && typeof tagsJson === 'object' && !Array.isArray(tagsJson)) return tagsJson;
   const text = String(tagsJson || '').trim();
   if (!text) return {};
   try {
@@ -347,7 +353,8 @@ function formatGeojsonFeatureLine(
     throw new Error(`Missing GeoJSON geometry for ${String(osmType || '').trim()}/${Number(osmId) || 0}`);
   }
   const normalizedFeatureKind = normalizeFeatureKind(featureKind || deriveFeatureKindFromTagsJson(tagsJson));
-  const feature3dProperties = buildFeature3dPropertiesFromTagsJson(tagsJson);
+  const tags = parseTagsJsonObject(tagsJson);
+  const feature3dProperties = buildFeature3dPropertiesFromTags(tags);
   const normalizedHideBaseWhenParts = normalizeBinaryFlag(renderHideBaseWhenParts);
   const normalizedOsmType = String(osmType || '').trim();
   const normalizedOsmKey = formatOsmKey(normalizedOsmType, osmId);
@@ -355,7 +362,8 @@ function formatGeojsonFeatureLine(
     `{"type":"Feature","id":${encodeOsmFeatureId(osmType, osmId)},` +
     `"properties":{"osm_type":${JSON.stringify(normalizedOsmType)},"osm_key":${JSON.stringify(normalizedOsmKey)},` +
     `"osm_id":${Number(osmId)},"feature_kind":"${normalizedFeatureKind}",` +
-    formatFilterProperties(tagsJson) +
+    formatTagProperties(tags, feature3dProperties.render_height_m, feature3dProperties.render_min_height_m,
+      normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder') +
     `"render_height_m":${feature3dProperties.render_height_m},` +
     `"render_min_height_m":${feature3dProperties.render_min_height_m},` +
     `"render_hide_base_when_parts":${normalizedHideBaseWhenParts}},` +
@@ -388,7 +396,8 @@ function formatRenderedGeojsonFeatureLine(
     `"properties":{"osm_type":${JSON.stringify(normalizedOsmType)},"osm_key":${JSON.stringify(normalizedOsmKey)},` +
     `"osm_id":${Number(osmId)},"feature_kind":"${normalizedFeatureKind}",` +
     `"render_height_m":${normalizedRenderHeightM},` +
-    formatFilterProperties(tagsJson) +
+    formatTagProperties(parseTagsJsonObject(tagsJson), normalizedRenderHeightM, normalizedRenderMinHeightM,
+      normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder') +
     `"render_min_height_m":${normalizedRenderMinHeightM},` +
     `"render_hide_base_when_parts":${normalizedHideBaseWhenParts}},"geometry":${normalizedGeometryJson}}\n`
   );

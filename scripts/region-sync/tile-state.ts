@@ -7,6 +7,7 @@ const { buildPmtilesSwap } = require('./common');
 // Include the source of the export contract so a code upgrade cannot reuse an
 // archive generated with older filter properties, height rules or geometry SQL.
 const EXPORT_SOURCE_FILES = [
+  'src/lib/shared/building-appearance.ts',
   'scripts/region-sync/common.ts',
   'scripts/region-sync/region-db.ts',
   'scripts/region-sync/pmtiles-builder.ts',

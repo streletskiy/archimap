@@ -9,8 +9,10 @@ const {
 } = require('./common');
 const { expandRowsWithBuildingRemainders } = require('./building-remainder');
 const { runPlanetilerBuild } = require('./planetiler');
+const { APPEARANCE_FIELDS } = require('../../src/lib/shared/building-appearance');
 
 const REGION_PMTILES_ATTRIBUTE_KEYS = Object.freeze([
+  ...Object.keys(APPEARANCE_FIELDS),
   'filter_schema',
   'filter_levels',
   'filter_levels_num',
