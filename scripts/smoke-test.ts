@@ -1,13 +1,20 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { randomBytes } = require('node:crypto');
+const { createServer } = require('node:http');
+const { listenOnSafeTestPort } = require('../tests/integration/test-ports');
 
-const configuredTestPort = Number(process.env.ARCHIMAP_SMOKE_PORT);
-const TEST_PORT =
-  Number.isInteger(configuredTestPort) && configuredTestPort > 0 && configuredTestPort <= 65535
-    ? configuredTestPort
-    : 39000 + Math.floor(Math.random() * 1000);
-const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
+async function getSmokePort() {
+  const port = Number(process.env.ARCHIMAP_SMOKE_PORT);
+  if (Number.isInteger(port) && port > 0 && port <= 65535) return port;
+  const probe = await listenOnSafeTestPort(createServer());
+  const address = probe.address();
+  await new Promise<void>((resolve, reject) => probe.close((err) => err ? reject(err) : resolve()));
+  if (!address || typeof address === 'string') throw new Error('No TCP port for smoke server');
+  return address.port;
+}
+
 const PAGE_CHECKS = ['/', '/account', '/admin', '/info', '/app-config.js', '/api/contours-status'];
 const SMOKE_DB_PROVIDER =
   String(process.env.DB_PROVIDER || 'sqlite')
@@ -81,11 +88,19 @@ class HttpSession {
   }
 }
 
-async function waitForServerReady(timeoutMs = 20000) {
+async function waitForServerReady(child, baseUrl, isListening, timeoutMs = 20000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error('Smoke server exited before becoming ready');
+    }
+    // Never start the auth flow against another process on a conflicting port.
+    if (!isListening()) {
+      await sleep(100);
+      continue;
+    }
     try {
-      const response = await fetch(`${BASE_URL}/api/contours-status`);
+      const response = await fetch(`${baseUrl}/api/contours-status`, { signal: AbortSignal.timeout(2000) });
       if (response.ok) {
         return;
       }
@@ -224,11 +239,15 @@ async function main() {
   fs.mkdirSync(smokeDataDir, { recursive: true });
   const userAuthDbPath = path.join(smokeDataDir, 'users.db');
 
+  const port = await getSmokePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['--import', 'tsx', 'server.sveltekit.ts'], {
     env: {
       ...process.env,
       DB_PROVIDER: SMOKE_DB_PROVIDER,
-      PORT: String(TEST_PORT),
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      SESSION_SECRET: randomBytes(32).toString('hex'),
       DATA_DIR: smokeDataDir,
       ...(SMOKE_DB_PROVIDER === 'sqlite'
         ? {
@@ -256,8 +275,8 @@ async function main() {
   });
 
   try {
-    await waitForServerReady();
-    const session = new HttpSession(BASE_URL);
+    await waitForServerReady(child, baseUrl, () => serverOutput.includes(`[sveltekit-runtime] listening on ${baseUrl}`));
+    const session = new HttpSession(baseUrl);
     await checkEndpoints(session);
     await checkAuthFlow(session, userAuthDbPath);
     console.log('Smoke checks passed');
@@ -268,8 +287,11 @@ async function main() {
     }
     process.exitCode = 1;
   } finally {
-    child.kill('SIGTERM');
-    await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      child.kill('SIGTERM');
+      await exited;
+    }
   }
 }
 

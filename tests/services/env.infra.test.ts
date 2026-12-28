@@ -15,7 +15,8 @@ test('parseRuntimeEnv parses production environment without bootstrap flags', ()
   assert.equal(env.port, 3252);
 });
 
-test('parseRuntimeEnv rejects weak production session secret', () => {
+test('parseRuntimeEnv rejects weak production session secret', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
   assert.throws(() => {
     parseRuntimeEnv({
       NODE_ENV: 'production',
@@ -23,4 +24,5 @@ test('parseRuntimeEnv rejects weak production session secret', () => {
       APP_BASE_URL: 'https://example.test'
     });
   }, /SESSION_SECRET/);
+  assert.ok(warn.mock.calls.some(({ arguments: args }) => /SESSION_SECRET/.test(args[0])));
 });
