@@ -14,6 +14,25 @@ async function loadMapStoreModule() {
   return import(`${pathToFileURL(modulePath).href}?v=${(mapStoreImportCounter += 1)}`);
 }
 
+function setBrowserStorage(storage?: Storage) {
+  // Reading Node's lazy localStorage getter can initialize real Web Storage.
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  if (storage) {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  } else {
+    delete global.window;
+    delete global.localStorage;
+  }
+  return () => {
+    if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor);
+    else delete global.window;
+    if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
+    else delete global.localStorage;
+  };
+}
+
 function createStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
   return {
@@ -136,14 +155,11 @@ test('requestMapFocus preserves pitch and bearing', async () => {
 });
 
 test('mapLabelsVisible reads persisted value and writes back to storage', async () => {
-  const previousWindow = global.window;
-  const previousLocalStorage = global.localStorage;
   const storage = createStorage({
     [MAP_LABELS_VISIBLE_STORAGE_KEY]: '0'
   });
 
-  global.window = {} as Window & typeof globalThis;
-  global.localStorage = storage;
+  const restore = setBrowserStorage(storage);
 
   try {
     const { mapLabelsVisible, setMapLabelsVisible } = await loadMapStoreModule();
@@ -162,27 +178,14 @@ test('mapLabelsVisible reads persisted value and writes back to storage', async 
 
     unsubscribe();
   } finally {
-    if (previousWindow === undefined) {
-      delete global.window;
-    } else {
-      global.window = previousWindow;
-    }
-
-    if (previousLocalStorage === undefined) {
-      delete global.localStorage;
-    } else {
-      global.localStorage = previousLocalStorage;
-    }
+    restore();
   }
 });
 
 test('mapLabelsVisible defaults to true when no stored preference', async () => {
-  const previousWindow = global.window;
-  const previousLocalStorage = global.localStorage;
   const storage = createStorage();
 
-  global.window = {} as Window & typeof globalThis;
-  global.localStorage = storage;
+  const restore = setBrowserStorage(storage);
 
   try {
     const { mapLabelsVisible } = await loadMapStoreModule();
@@ -194,29 +197,16 @@ test('mapLabelsVisible defaults to true when no stored preference', async () => 
     assert.equal(currentValue, true);
     unsubscribe();
   } finally {
-    if (previousWindow === undefined) {
-      delete global.window;
-    } else {
-      global.window = previousWindow;
-    }
-
-    if (previousLocalStorage === undefined) {
-      delete global.localStorage;
-    } else {
-      global.localStorage = previousLocalStorage;
-    }
+    restore();
   }
 });
 
 test('mapBuildingPartsVisible reads persisted value and writes back to storage', async () => {
-  const previousWindow = global.window;
-  const previousLocalStorage = global.localStorage;
   const storage = createStorage({
     [MAP_BUILDING_PARTS_VISIBLE_STORAGE_KEY]: '0'
   });
 
-  global.window = {} as Window & typeof globalThis;
-  global.localStorage = storage;
+  const restore = setBrowserStorage(storage);
 
   try {
     const { mapBuildingPartsVisible, setMapBuildingPartsVisible } = await loadMapStoreModule();
@@ -235,27 +225,14 @@ test('mapBuildingPartsVisible reads persisted value and writes back to storage',
 
     unsubscribe();
   } finally {
-    if (previousWindow === undefined) {
-      delete global.window;
-    } else {
-      global.window = previousWindow;
-    }
-
-    if (previousLocalStorage === undefined) {
-      delete global.localStorage;
-    } else {
-      global.localStorage = previousLocalStorage;
-    }
+    restore();
   }
 });
 
 test('mapBuildingPartsVisible defaults to false when no stored preference', async () => {
-  const previousWindow = global.window;
-  const previousLocalStorage = global.localStorage;
   const storage = createStorage();
 
-  global.window = {} as Window & typeof globalThis;
-  global.localStorage = storage;
+  const restore = setBrowserStorage(storage);
 
   try {
     const { mapBuildingPartsVisible } = await loadMapStoreModule();
@@ -267,30 +244,12 @@ test('mapBuildingPartsVisible defaults to false when no stored preference', asyn
     assert.equal(currentValue, false);
     unsubscribe();
   } finally {
-    if (previousWindow === undefined) {
-      delete global.window;
-    } else {
-      global.window = previousWindow;
-    }
-
-    if (previousLocalStorage === undefined) {
-      delete global.localStorage;
-    } else {
-      global.localStorage = previousLocalStorage;
-    }
+    restore();
   }
 });
 
 test('mapBuildingPartsVisible defaults to false during SSR when window is unavailable', async () => {
-  const previousWindow = global.window;
-  const previousLocalStorage = global.localStorage;
-
-  if (typeof global.window !== 'undefined') {
-    delete global.window;
-  }
-  if (typeof global.localStorage !== 'undefined') {
-    delete global.localStorage;
-  }
+  const restore = setBrowserStorage();
 
   try {
     const { mapBuildingPartsVisible } = await loadMapStoreModule();
@@ -302,16 +261,6 @@ test('mapBuildingPartsVisible defaults to false during SSR when window is unavai
     assert.equal(currentValue, false);
     unsubscribe();
   } finally {
-    if (previousWindow === undefined) {
-      delete global.window;
-    } else {
-      global.window = previousWindow;
-    }
-
-    if (previousLocalStorage === undefined) {
-      delete global.localStorage;
-    } else {
-      global.localStorage = previousLocalStorage;
-    }
+    restore();
   }
 });
