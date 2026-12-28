@@ -1,4 +1,5 @@
 import polygonClipping from 'polygon-clipping';
+import { buildingAppearance } from '$shared/building-appearance';
 import { encodeOsmFeatureId } from './filter-utils.js';
 import { normalizeBuildingMaterialSelection } from '$lib/utils/building-material';
 import { normalizeRoofShapeSelection } from '$lib/utils/roof-shape';
@@ -259,7 +260,13 @@ function boundsContainBounds(container: GeometryBounds | null, inner: GeometryBo
   );
 }
 
-type BuildingPart = { bounds: GeometryBounds; geometry: GeoJSONLike; order: number };
+type BuildingPart = {
+  bounds: GeometryBounds;
+  geometry: GeoJSONLike;
+  order: number;
+  index: number;
+  parent?: Record<string, unknown> | null;
+};
 type BuildingPartNode = {
   bounds: GeometryBounds;
   parts?: BuildingPart[];
@@ -577,7 +584,7 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
   const parts: BuildingPart[] = [];
   const syntheticRemainders: OverpassFeatureLike[] = [];
 
-  for (const feature of normalizedFeatures) {
+  for (const [index, feature] of normalizedFeatures.entries()) {
     const properties = feature?.properties && typeof feature.properties === 'object' ? feature.properties : null;
     if (properties) {
       properties[BUILDING_HIDE_BASE_WHEN_PARTS_PROPERTY] = 0;
@@ -590,6 +597,7 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
     if (featureKind === 'building_part') {
       if (bounds && polygonGeometry) {
         parts.push({
+          index,
           bounds,
           geometry: polygonGeometry,
           order: parts.length
@@ -625,6 +633,17 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
     );
     if (!remainder.ok || remainder.unchanged) continue;
     properties[BUILDING_HIDE_BASE_WHEN_PARTS_PROPERTY] = 1;
+    for (const part of containedParts) {
+      const props = normalizedFeatures[part.index].properties;
+      if (part.parent === null || !props?.source_tags || props.render_roof_shape) continue;
+      const outside = buildDifferenceGeometry(part.geometry, [building.feature?.geometry]);
+      if (!outside.ok) part.parent = null;
+      else if (!outside.geometry) {
+        part.parent = part.parent === undefined && properties.source_tags
+          ? properties.source_tags as Record<string, unknown>
+          : null;
+      }
+    }
     if (!remainder.geometry) continue;
     syntheticRemainders.push({
       type: 'Feature',
@@ -641,6 +660,23 @@ export function applyBuildingPartBaseSuppression(features: OverpassFeatureLike[]
     });
   }
 
+  // Keep the cached part independent of which surrounding outlines are loaded.
+  for (const part of parts) {
+    if (!part.parent) continue;
+    const feature = normalizedFeatures[part.index];
+    const props = feature.properties;
+    if (!props?.source_tags) continue;
+    const appearance = buildingAppearance(
+      props.source_tags as Record<string, unknown>,
+      Number(props.render_height_m),
+      Number(props.render_min_height_m ?? 0),
+      false,
+      part.parent
+    );
+    if (appearance.render_roof_shape) {
+      normalizedFeatures[part.index] = { ...feature, properties: { ...props, ...appearance } };
+    }
+  }
   return syntheticRemainders.length > 0 ? [...syntheticRemainders, ...normalizedFeatures] : normalizedFeatures;
 }
 

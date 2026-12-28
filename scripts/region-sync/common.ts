@@ -7,11 +7,12 @@ const { parseNumericFilterValue } = require('../../src/lib/server/utils/filter-s
 const { buildingExtrusionProperties: buildFeature3dPropertiesFromTags } = require('../../src/lib/shared/building-height');
 const { buildingAppearance } = require('../../src/lib/shared/building-appearance');
 
-function formatTagProperties(tags, top, base, suppressRoof) {
+function formatTagProperties(tags, top, base, suppressRoof, parentTagsJson) {
   const value = deriveLevelsTextFromSourceTags(tags) ?? tags['building:levels'] ?? tags.levels;
   const text = value == null ? '' : String(value).trim().toLowerCase();
   const number = parseNumericFilterValue(text);
-  const appearance = buildingAppearance(tags, top, base, suppressRoof);
+  const appearance = buildingAppearance(tags, top, base, suppressRoof,
+    parentTagsJson ? parseTagsJsonObject(parentTagsJson) : undefined);
   return JSON.stringify({
     filter_schema: 1,
     filter_levels: text,
@@ -293,7 +294,8 @@ function formatGeojsonFeatureLine(
   geometryJson,
   tagsJson = null,
   featureKind = null,
-  renderHideBaseWhenParts = DEFAULT_RENDER_HIDE_BASE_WHEN_PARTS
+  renderHideBaseWhenParts = DEFAULT_RENDER_HIDE_BASE_WHEN_PARTS,
+  parentTagsJson = null
 ) {
   const normalizedGeometryJson = String(geometryJson || '').trim();
   if (!normalizedGeometryJson) {
@@ -310,7 +312,7 @@ function formatGeojsonFeatureLine(
     `"properties":{"osm_type":${JSON.stringify(normalizedOsmType)},"osm_key":${JSON.stringify(normalizedOsmKey)},` +
     `"osm_id":${Number(osmId)},"feature_kind":"${normalizedFeatureKind}",` +
     formatTagProperties(tags, feature3dProperties.render_height_m, feature3dProperties.render_min_height_m,
-      normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder') +
+      normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder', parentTagsJson) +
     `"render_height_m":${feature3dProperties.render_height_m},` +
     `"render_min_height_m":${feature3dProperties.render_min_height_m},` +
     `"render_hide_base_when_parts":${normalizedHideBaseWhenParts}},` +
@@ -326,7 +328,8 @@ function formatRenderedGeojsonFeatureLine(
   renderHeightM = 0,
   renderMinHeightM = 0,
   renderHideBaseWhenParts = DEFAULT_RENDER_HIDE_BASE_WHEN_PARTS,
-  tagsJson = null
+  tagsJson = null,
+  parentTagsJson = null
 ) {
   const normalizedGeometryJson = String(geometryJson || '').trim();
   if (!normalizedGeometryJson) {
@@ -349,7 +352,7 @@ function formatRenderedGeojsonFeatureLine(
     `"osm_id":${Number(osmId)},"feature_kind":"${normalizedFeatureKind}",` +
     `"render_height_m":${normalizedRenderHeightM},` +
     formatTagProperties(tags, normalizedRenderHeightM, normalizedRenderMinHeightM,
-      normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder') +
+      normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder', parentTagsJson) +
     `"render_min_height_m":${normalizedRenderMinHeightM},` +
     `"render_hide_base_when_parts":${normalizedHideBaseWhenParts}},"geometry":${normalizedGeometryJson}}\n`
   );

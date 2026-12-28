@@ -27,6 +27,8 @@ test('buildPostgresRegionBaseGeojsonExportQuery streams base features from the t
   assert.match(sql, /pg_temp\.region_export_parts_tmp/i);
   assert.match(sql, /render_hide_base_when_parts/i);
   assert.ok(sql.includes("ST_Relate(part.geom, rm.geom, '2********')"));
+  assert.match(sql, /ST_Covers\(outline.geom, rm.geom\)/);
+  assert.match(sql, /count\(\*\) = 1 THEN min\(outline.tags_json\)/);
   assert.doesNotMatch(sql, /WITH region_members AS/i);
   assert.doesNotMatch(sql, /ST_Difference/i);
   assert.doesNotMatch(sql, /UNION ALL/i);

@@ -184,6 +184,49 @@ test('hipped roofs meet the walls at both setbacks on Minina 18/3', async () => 
   assert.equal(Math.max(...tagged.mesh.positions.filter((_, i) => i % 3 === 1)), 2);
 });
 
+test('the five Lubyanka courtyards have local ridges after stitching tile seams', async () => {
+  const roofs = await loadRoofModule();
+  // OSM contributors, relation 530604. Joined tile rings in 1e-7 degree offsets.
+  const rings = [
+    [
+      [-9675, -4690], [-4806, -6969], [-5061, -7127], [-4189, -7505], [-3961, -7361],
+      [-1159, -6169], [880, -5366], [880, -5369], [3468, -4350], [2932, -3981],
+      [9088, -1302], [9731, -879], [10549, -1189], [11153, -721], [10147, -291],
+      [9999, 200], [9450, 698], [7116, 1709], [7109, 1709], [1108, 4305],
+      [250, 4538], [-877, 4538], [-1749, 4357], [-2339, 4055], [-4305, 1709],
+      [-4310, 1709], [-9675, -4690]
+    ],
+    [
+      [-6416, -4267], [-4578, -2049], [-3881, -2230], [-4082, -2471], [-2151, -3513],
+      [-1655, -3400], [-1132, -3679], [-4404, -5105], [-6416, -4267]
+    ],
+    [
+      [-4096, -1619], [-2205, 803], [-2084, 743], [-2079, 743], [-1480, 456],
+      [-1829, 222], [-931, -329], [-2982, -1928], [-4096, -1619]
+    ],
+    [
+      [-1883, 1226], [-448, 2939], [-45, 2992], [2556, 1860], [2355, 1709],
+      [2355, 1709], [880, 607], [880, 606], [317, 185], [-1883, 1226]
+    ],
+    [
+      [-984, -2902], [1349, -1430], [2127, -1770], [2422, -1709], [2597, -1853],
+      [2597, -1851], [2878, -2079], [880, -2864], [880, -2868], [-354, -3354],
+      [-984, -2902]
+    ],
+    [
+      [2208, -736], [2597, -472], [2597, -469], [4363, 743], [4367, 743],
+      [4648, 939], [6942, -27], [7076, -155], [7089, -253], [7009, -374],
+      [3897, -1702], [3495, -1362], [2597, -925], [2597, -925], [2208, -736]
+    ]
+  ].map(ring => ring.map(([x, y]) => [37.628 + x / 1e7, 55.761 + y / 1e7]));
+  const footprint = { id: 530604, centroid: [37.628126, 55.760891], polygons: [rings], properties: {} };
+  const props = { shape: 'gabled', height: 28.8, minHeight: 0, roofAbove: true, roofAngle: 30, wallColor: '#d3d3d1' };
+  const { mesh, roofHeight } = roofs.build(footprint, props);
+  assert.ok(roofHeight > 6.4 && roofHeight < 6.8);
+  assert.ok(mesh.normals.every((n, i) => i % 3 !== 1 || n > 0));
+  assert.equal(roofs.build(footprint, { ...props, roofHeight: 3 }).roofHeight, 3);
+});
+
 test('hipped roofs leave the inner courtyard open', async () => {
   const roofs = await loadRoofModule();
   const square = (d) => [[-d, -d], [d, -d], [d, d], [-d, d], [-d, -d]];

@@ -21,7 +21,7 @@ type Built = { roofHeight: number; mesh: Mesh };
 type Build = (footprint: Footprint, props: Roof, attached?: LngLat[]) => Built | null;
 
 // Bound geometry work on the map's render thread.
-const MAX_VERTICES = 64;
+const MAX_VERTICES = 128;
 
 function addFace(mesh: Mesh, a: Vector3, b: Vector3, c: Vector3) {
   const normal = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a));
@@ -128,6 +128,44 @@ function gabledStrip(ring: Point[], area: number, props: Roof, original: Built):
   return Math.abs(covered - area) <= area * 1e-5 ? { mesh, roofHeight } : null;
 }
 
+// A single ridge fits a rectangular block and small setbacks. A U-, L- or
+// E-shaped building needs separate ridges along its wings. Check the footprint
+// against boxes aligned to each edge so a rotated rectangle stays a gable.
+function hasWings(ring: Point[], area: number) {
+  for (let i = 0; i < ring.length; i++) {
+    const [x, z] = ring[i], next = ring[(i + 1) % ring.length];
+    const dx = next[0] - x, dz = next[1] - z;
+    const lengthSq = dx * dx + dz * dz;
+    if (lengthSq < 1e-8) continue;
+    let minU = Infinity, minV = Infinity, maxU = -Infinity, maxV = -Infinity;
+    for (const [px, pz] of ring) {
+      const u = px * dx + pz * dz, v = pz * dx - px * dz;
+      minU = Math.min(minU, u);
+      maxU = Math.max(maxU, u);
+      minV = Math.min(minV, v);
+      maxV = Math.max(maxV, v);
+    }
+    if (area * lengthSq >= 0.85 * (maxU - minU) * (maxV - minV)) return false;
+  }
+  return true;
+}
+
+// Buffered tile edges can leave pairs of almost coincident points on an
+// otherwise straight wall. A tiny edge can break a skeleton event queue.
+// Only simplify the copy used by the roof, keeping corners and courtyard rings.
+function removeTileSeams(ring: Point[]) {
+  for (let i = ring.length - 1; i >= 0 && ring.length > 3; i--) {
+    const [x, z] = ring[(i + ring.length - 1) % ring.length];
+    const [u, v] = ring[i];
+    const next = ring[(i + 1) % ring.length];
+    const dx = next[0] - x, dz = next[1] - z;
+    const t = Math.max(0, Math.min(1, ((u - x) * dx + (v - z) * dz) / (dx * dx + dz * dz)));
+    if (Math.hypot(u - x - t * dx, v - z - t * dz) <= 0.1) {
+      ring.splice(i, 1);
+    }
+  }
+}
+
 function followEaves(f: Footprint, props: Roof, original: Built): Built | null {
   const { normals } = original.mesh;
   if (f.polygons.length !== 1 || props.direction != null || props.orientation === 'across') return null;
@@ -145,17 +183,39 @@ function followEaves(f: Footprint, props: Roof, original: Built): Built | null {
     return points;
   });
   if (rings.some((ring) => ring.length < 3)) return null;
-  const area = rings.reduce((sum, ring, i) => {
-    const size = Math.abs(ShapeUtils.area(ring.map(([x, z]) => new Vector2(x, z))));
-    return sum + (i ? -size : size);
-  }, 0);
-  if (!(area > 0)) return null;
   if (props.shape === 'gabled') {
-    return rings.length === 1 && rings[0].length > 4 ? gabledStrip(rings[0], area, props, original) : null;
+    if (rings.length === 1) {
+      if (rings[0].length <= 4) return null;
+      const area = ringArea(rings[0]);
+      const strip = gabledStrip(rings[0], area, props, original);
+      if (strip) return strip;
+      if (!hasWings(rings[0], area)) return null;
+    }
+    if (props.orientation != null) return null;
   }
 
-  // Every face starts at its own wall, including the edges of courtyards.
-  // Preserve tagged height and the plugin's cap on total building height.
+  // Keep all original eaves when the unmodified footprint triangulates.
+  try {
+    const built = buildSkeleton(rings, props, original);
+    if (built) return built;
+  } catch {
+    // Retry once if the tile join produced redundant points.
+  }
+  const count = rings.reduce((sum, ring) => sum + ring.length, 0);
+  for (const ring of rings) removeTileSeams(ring);
+  if (count === rings.reduce((sum, ring) => sum + ring.length, 0)) return null;
+  return buildSkeleton(rings, props, original);
+}
+
+function ringArea(ring: Point[]) {
+  return Math.abs(ShapeUtils.area(ring.map(([x, z]) => new Vector2(x, z))));
+}
+
+// Every face starts at its own wall, including the edges of courtyards.
+// Preserve tagged height and the plugin's cap on total building height.
+function buildSkeleton(rings: Point[][], props: Roof, original: Built): Built | null {
+  const area = rings.reduce((sum, ring, i) => sum + (i ? -1 : 1) * ringArea(ring), 0);
+  if (!(area > 0)) return null;
   const skeleton = SkeletonBuilder.BuildFromGeoJSON([rings]);
   const run = Math.max(...skeleton.Distances.values());
   if (!(run > 0) || !Number.isFinite(run)) return null;

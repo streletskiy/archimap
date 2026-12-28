@@ -85,7 +85,8 @@ async function exportImportRowsToGeojson(importPath, geojsonPath) {
           row.geometry_json,
           row.tags_json,
           row.feature_kind,
-          row.render_hide_base_when_parts
+          row.render_hide_base_when_parts,
+          row.parent_tags_json
         )
       );
       importedFeatureCount += 1;

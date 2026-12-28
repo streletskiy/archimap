@@ -258,6 +258,21 @@ test('a neighbour inside the bounds of a diagonal wall does not remove its gable
   assert.equal(features[0].properties.render_roof_shape, 'gabled');
 });
 
+test('only a single covering outline supplies a missing roof without modifying the cached part', async () => {
+  const { applyBuildingPartBaseSuppression } = await loadOverpassDataUtils();
+  const building = rectangleFeature(1, 'building', 0, 0, 5, 5);
+  building.properties.source_tags = { 'roof:shape': 'gabled' };
+  const part = rectangleFeature(2, 'building_part', 0, 0, 2, 2);
+  part.properties.source_tags = { 'building:part': 'yes' };
+  const roof = (...features) => applyBuildingPartBaseSuppression([...features, part])
+    .find(f => f.id === 2).properties.render_roof_shape;
+  assert.equal(roof(building), 'gabled');
+  assert.equal(part.properties.render_roof_shape, undefined);
+  assert.equal(roof(building, rectangleFeature(3, 'building', -1, -1, 4, 4)), undefined);
+  building.geometry.coordinates.push([[1, 1], [1, 3], [3, 3], [3, 1], [1, 1]]);
+  assert.equal(roof(building), undefined);
+});
+
 test('applyBuildingPartBaseSuppression marks parent buildings that contain building parts', async () => {
   const { applyBuildingPartBaseSuppression } = await loadOverpassDataUtils();
 
