@@ -94,6 +94,26 @@ function buildPostgresRegionExportQuery({ regionSql = '$1' } = {}) {
   `;
 }
 
+// Match against the entire region even during a windowed rebuild. A part can
+// touch its outline, but crossing it or having two possible parents is ambiguous.
+function parentRoofTagsSql(feature, tags, regionSql) {
+  return `CASE WHEN ${feature}.feature_kind = 'building_part'
+      AND ${tags} NOT LIKE '%"roof:shape"%'
+      AND ${tags} NOT LIKE '%"building:roof:shape"%'
+      AND ${tags} NOT LIKE '%"building:shape"%'
+    THEN (
+      SELECT CASE WHEN count(*) = 1 THEN min(outline.tags_json) END
+      FROM osm.building_contours outline
+      JOIN public.data_region_memberships membership
+        ON membership.osm_type = outline.osm_type AND membership.osm_id = outline.osm_id
+       AND membership.region_id = ${regionSql}
+      WHERE outline.geom ~ ${feature}.geom
+        AND ST_Covers(outline.geom, ${feature}.geom)
+        AND POSITION('${BUILDING_JSON_KEY_SQL}' IN outline.tags_json) > 0
+        AND (outline.osm_type, outline.osm_id) <> (${feature}.osm_type, ${feature}.osm_id)
+    ) END`;
+}
+
 function buildPostgresRegionBaseGeojsonExportQuery({
   regionSql = '$1',
   partsTableRef = POSTGRES_REGION_EXPORT_PARTS_TABLE_REF,
@@ -106,6 +126,7 @@ function buildPostgresRegionBaseGeojsonExportQuery({
       rm.osm_type,
       rm.osm_id,
       rm.tags_json,
+      ${parentRoofTagsSql('rm', 'rm.tags_json', regionSql)} AS parent_tags_json,
       rm.feature_kind,
       rm.geometry_json,
       rm.min_lon,
@@ -162,6 +183,7 @@ function buildPostgresRegionRemainderGeojsonExportQuery({
       b.osm_type,
       b.osm_id,
       b.tags_json,
+      NULL::text AS parent_tags_json,
       'building_remainder'::text AS feature_kind,
       ST_AsGeoJSON(derived.remainder_geom)::text AS geometry_json,
       derived.min_lon,
@@ -232,6 +254,7 @@ function buildPostgresRegionRenderFeatureExportQuery({ regionSql = '$1' } = {}) 
       rf.osm_id,
       rf.feature_kind,
       bc.tags_json,
+      ${parentRoofTagsSql('rf', 'bc.tags_json', regionSql)} AS parent_tags_json,
       ST_AsGeoJSON(rf.geom)::text AS geometry_json,
       rf.render_height_m,
       rf.render_min_height_m,
@@ -562,7 +585,8 @@ async function exportRegionMembersToGeojsonNdjson({ dbProvider, databaseUrl, reg
         row.geometry_json,
         row.tags_json,
         row.feature_kind,
-        row.render_hide_base_when_parts
+        row.render_hide_base_when_parts,
+        row.parent_tags_json
       )
     );
     importedFeatureCount += 1;
@@ -666,7 +690,8 @@ async function exportRegionRenderFeaturesToGeojsonNdjson({ dbProvider, databaseU
           row.render_height_m,
           row.render_min_height_m,
           row.render_hide_base_when_parts,
-          row.tags_json
+          row.tags_json,
+          row.parent_tags_json
         )
       );
       importedFeatureCount += 1;

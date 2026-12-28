@@ -269,6 +269,32 @@ test('formatGeojsonFeatureLine preserves geometry json and encoded OSM feature i
   );
 });
 
+test('both tile exports inherit missing roof tags without changing part heights or explicit flat roofs', () => {
+  const polygon = '{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}';
+  const parent = JSON.stringify({
+    'building:shape': 'hipped', 'roof:angle': '20', 'roof:height': '8',
+    'building:roof:colour': 'red', 'building:colour': 'yellow', height: '45'
+  });
+  const read = (own = {}) => {
+    const tags = JSON.stringify({ 'building:levels': '3', 'building:part': 'yes', ...own });
+    const part = JSON.parse(formatGeojsonFeatureLine('way', 10, polygon, tags, 'building_part', 0, parent)).properties;
+    assert.deepEqual(part, JSON.parse(
+      formatRenderedGeojsonFeatureLine('way', 10, polygon, 'building_part', 9.6, 0, 0, tags, parent)
+    ).properties);
+    return part;
+  };
+  const part = read();
+  assert.equal(part.render_roof_shape, 'hipped');
+  assert.equal(part.render_roof_angle, 20);
+  assert.equal(part.render_roof_color, '#ff0000');
+  assert.equal(part.render_height_m, 9.6);
+  assert.equal(part.render_roof_height_m, undefined);
+  assert.equal(part.render_facade_color, undefined);
+  assert.equal(read({ 'roof:shape': 'flat' }).render_roof_shape, undefined);
+  assert.equal(read({ 'roof:colour': 'green' }).render_roof_color, '#008000');
+  assert.equal(read({ 'building:roof:shape': 'dome' }).render_roof_angle, undefined);
+});
+
 test('both tile exports preserve wall heights and only style tagged features and visible roofs', () => {
   const polygon = '{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}';
   const tags = JSON.stringify({

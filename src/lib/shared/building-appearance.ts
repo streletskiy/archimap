@@ -48,20 +48,30 @@ function metres(value: unknown) {
   return Number.isFinite(number) ? number : 0;
 }
 
+function roofShape(tags: Record<string, unknown>) {
+  return String(tags['roof:shape'] ?? tags['building:roof:shape'] ?? tags['building:shape'] ?? '').trim().toLowerCase();
+}
+
 export function buildingAppearance(
   tags: Record<string, unknown>,
   top: number,
   base: number,
-  suppressRoof = false
+  suppressRoof = false,
+  parent?: Record<string, unknown>
 ): Appearance {
   const props: Appearance = {};
   const facade = color(tags['building:colour'] ?? tags['building:color'] ?? tags.colour);
   if (facade) props.render_facade_color = facade;
   if (suppressRoof || !(top > base)) return props;
 
-  const roof = color(tags['roof:colour'] ?? tags['roof:color']);
+  // Only an unambiguous enclosing outline can supply a missing shape.
+  // A part's own shape (including flat) wins. Its height and facade are local.
+  const ownShape = roofShape(tags);
+  const inherited = !ownShape && parent && shapes.has(roofShape(parent).replaceAll('-', '_')) ? parent : undefined;
+  const shape = ownShape || (inherited ? roofShape(inherited) : '');
+  const roof = color(tags['roof:colour'] ?? tags['roof:color'] ?? tags['building:roof:colour'] ??
+    inherited?.['roof:colour'] ?? inherited?.['roof:color'] ?? inherited?.['building:roof:colour']);
   if (roof) props.render_roof_color = roof;
-  const shape = String(tags['roof:shape'] ?? tags['building:roof:shape'] ?? '').trim().toLowerCase();
   if (!shapes.has(shape.replaceAll('-', '_'))) return props;
 
   // An explicit height includes the roof, whereas building:levels counts only
@@ -82,11 +92,11 @@ export function buildingAppearance(
     props.render_roof_floors = top / LANDMARKS_FLOOR_M;
   }
   if (height > 0) props.render_roof_height_m = height;
-  const angle = Number(tags['roof:angle']);
+  const angle = Number(tags['roof:angle'] ?? inherited?.['roof:angle']);
   if (angle > 0 && angle < 90) props.render_roof_angle = angle;
-  const direction = String(tags['roof:direction'] ?? '').trim().toUpperCase();
+  const direction = String(tags['roof:direction'] ?? inherited?.['roof:direction'] ?? '').trim().toUpperCase();
   if (/^(?:[NSEW]{1,3}|\d{1,3}(?:\.\d+)?)$/.test(direction)) props.render_roof_direction = direction;
-  const orientation = tags['roof:orientation'];
+  const orientation = tags['roof:orientation'] ?? inherited?.['roof:orientation'];
   if (orientation === 'along' || orientation === 'across') props.render_roof_orientation = orientation;
   return props;
 }
