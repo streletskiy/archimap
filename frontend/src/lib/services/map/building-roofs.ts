@@ -85,7 +85,9 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
       },
       minZoom: MIN_ZOOM,
       maxBuildings: 600,
-      wallColors: true,
+      // The renderer owns facade paint. Wrapping it again on style changes
+      // would alternate between two colours while tiles are loading.
+      wallColors: false,
       gableColor: fill
     });
     map.addLayer(roofs, before);
