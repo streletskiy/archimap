@@ -1,3 +1,8 @@
+const {
+  buildingHeights: buildRender3dPropertiesFromSourceTags,
+  DEFAULT_BUILDING_LEVEL_HEIGHT_METERS,
+  readFirstNumericTag
+} = require('../../shared/building-height');
 const { splitBuildingMaterialSelection } = require('./edits.service');
 const { selectPostgresFilterMatches } = require('./building-filter-postgres');
 
@@ -91,35 +96,6 @@ function resolveBboxQueryMode(isPostgres, rtreeState) {
   return rtreeState?.ready ? 'rtree' : 'plain';
 }
 
-const DEFAULT_BUILDING_LEVEL_HEIGHT_METERS = 3.2;
-const DEFAULT_BUILDING_EXTRUSION_LEVELS = 1;
-
-function parseTagNumber(value) {
-  if (value == null) return null;
-  const text = String(value).trim();
-  if (!text) return null;
-  const normalized = text.replace(',', '.');
-  const match = normalized.match(/-?\d+(?:\.\d+)?/);
-  if (!match) return null;
-  const parsed = Number(match[0]);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function roundMeterValue(value) {
-  const normalized = Number(value);
-  if (!Number.isFinite(normalized)) return 0;
-  return Math.round(Math.max(0, normalized) * 100) / 100;
-}
-
-function readFirstNumericTag(tags, keys = []) {
-  for (const key of Array.isArray(keys) ? keys : []) {
-    if (!Object.prototype.hasOwnProperty.call(tags || {}, key)) continue;
-    const value = parseTagNumber(tags?.[key]);
-    if (Number.isFinite(value)) return value;
-  }
-  return null;
-}
-
 function deriveLevelsTextFromSourceTags(sourceTags = {}) {
   const explicitLevels = readFirstNumericTag(sourceTags, ['building:levels', 'levels']);
   if (Number.isInteger(explicitLevels) && explicitLevels >= 0 && explicitLevels <= 300) {
@@ -140,30 +116,6 @@ function deriveLevelsTextFromSourceTags(sourceTags = {}) {
     return null;
   }
   return String(estimatedLevels);
-}
-
-function buildRender3dPropertiesFromSourceTags(sourceTags = {}) {
-  const levels = readFirstNumericTag(sourceTags, ['building:levels', 'levels']);
-  const explicitHeight = readFirstNumericTag(sourceTags, ['building:height', 'height']);
-  const minLevel = readFirstNumericTag(sourceTags, ['building:min_level', 'min_level']);
-  const explicitMinHeight = readFirstNumericTag(sourceTags, ['building:min_height', 'min_height']);
-  const normalizedLevels = Number.isFinite(levels) && levels > 0 ? levels : DEFAULT_BUILDING_EXTRUSION_LEVELS;
-  const normalizedExplicitHeight = Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : null;
-  const normalizedMinLevel = Number.isFinite(minLevel) && minLevel > 0 ? minLevel : 0;
-  const normalizedExplicitMinHeight =
-    Number.isFinite(explicitMinHeight) && explicitMinHeight > 0 ? explicitMinHeight : 0;
-  const levelDerivedMinHeight = normalizedMinLevel * DEFAULT_BUILDING_LEVEL_HEIGHT_METERS;
-  const renderMinHeightMeters = Math.max(normalizedExplicitMinHeight, levelDerivedMinHeight);
-  const levelDerivedHeightMeters = renderMinHeightMeters + normalizedLevels * DEFAULT_BUILDING_LEVEL_HEIGHT_METERS;
-  const renderHeightMeters =
-    normalizedExplicitHeight != null && normalizedExplicitHeight > renderMinHeightMeters
-      ? normalizedExplicitHeight
-      : levelDerivedHeightMeters;
-
-  return {
-    renderHeightMeters: roundMeterValue(renderHeightMeters),
-    renderMinHeightMeters: roundMeterValue(renderMinHeightMeters)
-  };
 }
 
 function mapFilterDataRow(row) {

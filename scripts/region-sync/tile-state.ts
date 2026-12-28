@@ -8,6 +8,7 @@ const { buildPmtilesSwap } = require('./common');
 // archive generated with older filter properties, height rules or geometry SQL.
 const EXPORT_SOURCE_FILES = [
   'src/lib/shared/building-appearance.ts',
+  'src/lib/shared/building-height.ts',
   'scripts/region-sync/common.ts',
   'scripts/region-sync/region-db.ts',
   'scripts/region-sync/pmtiles-builder.ts',

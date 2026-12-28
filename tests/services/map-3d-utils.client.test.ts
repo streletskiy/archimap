@@ -17,7 +17,7 @@ test('buildBuilding3dPropertiesFromTags derives top and base heights from levels
   });
 
   assert.deepEqual(properties, {
-    render_height_m: 19.2,
+    render_height_m: 12.8,
     render_min_height_m: 6.4
   });
 });

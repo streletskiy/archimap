@@ -4,6 +4,7 @@ const { once } = require('events');
 const { moveFileSync } = require('../../src/lib/server/utils/fs');
 const { deriveLevelsTextFromSourceTags } = require('../../src/lib/server/services/building-filter-query.service');
 const { parseNumericFilterValue } = require('../../src/lib/server/utils/filter-sql-builder');
+const { buildingExtrusionProperties: buildFeature3dPropertiesFromTags } = require('../../src/lib/shared/building-height');
 const { buildingAppearance } = require('../../src/lib/shared/building-appearance');
 
 function formatTagProperties(tags, top, base, suppressRoof) {
@@ -20,8 +21,6 @@ function formatTagProperties(tags, top, base, suppressRoof) {
 }
 
 const NDJSON_STREAM_HIGH_WATER_MARK = 1024 * 1024;
-const DEFAULT_BUILDING_LEVEL_HEIGHT_METERS = 3.2;
-const DEFAULT_BUILDING_EXTRUSION_LEVELS = 1;
 const DEFAULT_RENDER_HIDE_BASE_WHEN_PARTS = 0;
 const REGION_WORKSPACE_PREFIX = 'archimap-region-';
 const REGION_WORKSPACE_NAME_PATTERN = /^archimap-region-\d+-[^\\/]+$/;
@@ -262,60 +261,8 @@ function parseTagsJsonObject(tagsJson) {
   }
 }
 
-function roundMeterValue(value) {
-  const normalized = Number(value);
-  if (!Number.isFinite(normalized)) return 0;
-  return Math.round(Math.max(0, normalized) * 100) / 100;
-}
-
 function normalizeBinaryFlag(value) {
   return Number(value) > 0 ? 1 : 0;
-}
-
-function parseTagNumber(value) {
-  if (value == null) return null;
-  const text = String(value).trim();
-  if (!text) return null;
-  const normalized = text.replace(',', '.');
-  const match = normalized.match(/-?\d+(?:\.\d+)?/);
-  if (!match) return null;
-  const parsed = Number(match[0]);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function readFirstNumericTag(tags, keys = []) {
-  for (const key of Array.isArray(keys) ? keys : []) {
-    if (!Object.prototype.hasOwnProperty.call(tags || {}, key)) continue;
-    const value = parseTagNumber(tags?.[key]);
-    if (Number.isFinite(value)) {
-      return value;
-    }
-  }
-  return null;
-}
-
-function buildFeature3dPropertiesFromTags(tags = {}) {
-  const levels = readFirstNumericTag(tags, ['building:levels', 'levels']);
-  const explicitHeight = readFirstNumericTag(tags, ['building:height', 'height']);
-  const minLevel = readFirstNumericTag(tags, ['building:min_level', 'min_level']);
-  const explicitMinHeight = readFirstNumericTag(tags, ['building:min_height', 'min_height']);
-  const normalizedLevels = Number.isFinite(levels) && levels > 0 ? levels : DEFAULT_BUILDING_EXTRUSION_LEVELS;
-  const normalizedExplicitHeight = Number.isFinite(explicitHeight) && explicitHeight > 0 ? explicitHeight : null;
-  const normalizedMinLevel = Number.isFinite(minLevel) && minLevel > 0 ? minLevel : 0;
-  const normalizedExplicitMinHeight =
-    Number.isFinite(explicitMinHeight) && explicitMinHeight > 0 ? explicitMinHeight : 0;
-  const levelDerivedMinHeight = normalizedMinLevel * DEFAULT_BUILDING_LEVEL_HEIGHT_METERS;
-  const renderMinHeightMeters = Math.max(normalizedExplicitMinHeight, levelDerivedMinHeight);
-  const levelDerivedHeightMeters = renderMinHeightMeters + normalizedLevels * DEFAULT_BUILDING_LEVEL_HEIGHT_METERS;
-  const renderHeightMeters =
-    normalizedExplicitHeight != null && normalizedExplicitHeight > renderMinHeightMeters
-      ? normalizedExplicitHeight
-      : levelDerivedHeightMeters;
-
-  return {
-    render_height_m: roundMeterValue(renderHeightMeters),
-    render_min_height_m: roundMeterValue(renderMinHeightMeters)
-  };
 }
 
 function buildFeature3dPropertiesFromTagsJson(tagsJson) {
@@ -386,7 +333,12 @@ function formatRenderedGeojsonFeatureLine(
     throw new Error(`Missing GeoJSON geometry for ${String(osmType || '').trim()}/${Number(osmId) || 0}`);
   }
   const normalizedFeatureKind = normalizeFeatureKind(featureKind);
-  const normalizedRenderHeightM = Number.isFinite(Number(renderHeightM)) ? Number(renderHeightM) : 0;
+  const tags = parseTagsJsonObject(tagsJson);
+  // Render features cached before the height fix may include the skipped levels twice.
+  const storedTop = Number.isFinite(Number(renderHeightM)) ? Number(renderHeightM) : 0;
+  const normalizedRenderHeightM = Number(renderMinHeightM) > 0 && (tags['building:levels'] || tags.levels)
+    ? buildFeature3dPropertiesFromTags(tags).render_height_m
+    : storedTop;
   const normalizedRenderMinHeightM = Number.isFinite(Number(renderMinHeightM)) ? Number(renderMinHeightM) : 0;
   const normalizedHideBaseWhenParts = normalizeBinaryFlag(renderHideBaseWhenParts);
   const normalizedOsmType = String(osmType || '').trim();
@@ -396,7 +348,7 @@ function formatRenderedGeojsonFeatureLine(
     `"properties":{"osm_type":${JSON.stringify(normalizedOsmType)},"osm_key":${JSON.stringify(normalizedOsmKey)},` +
     `"osm_id":${Number(osmId)},"feature_kind":"${normalizedFeatureKind}",` +
     `"render_height_m":${normalizedRenderHeightM},` +
-    formatTagProperties(parseTagsJsonObject(tagsJson), normalizedRenderHeightM, normalizedRenderMinHeightM,
+    formatTagProperties(tags, normalizedRenderHeightM, normalizedRenderMinHeightM,
       normalizedHideBaseWhenParts || normalizedFeatureKind === 'building_remainder') +
     `"render_min_height_m":${normalizedRenderMinHeightM},` +
     `"render_hide_base_when_parts":${normalizedHideBaseWhenParts}},"geometry":${normalizedGeometryJson}}\n`

@@ -1,4 +1,9 @@
 import colorNames from 'color-name';
+import { explicitBuildingHeight } from './building-height';
+
+// maplibre-landmarks FLOOR_M. Its num_floors input accepts fractional storeys.
+// Keep the WebGL library lazy and out of server-side tile generation.
+const LANDMARKS_FLOOR_M = 3;
 
 export const BUILDING_FILLS = { light: '#d3d3d1', dark: '#64748b' } as const;
 
@@ -10,6 +15,7 @@ export const APPEARANCE_FIELDS = {
   render_roof_dark_color: 'String',
   render_roof_shape: 'String',
   render_roof_top_m: 'Number',
+  render_roof_floors: 'Number',
   render_roof_height_m: 'Number',
   render_roof_angle: 'Number',
   render_roof_direction: 'String',
@@ -61,14 +67,20 @@ export function buildingAppearance(
   // An explicit height includes the roof, whereas building:levels counts only
   // storeys below it. Keep the existing extrusion intact until the mesh is ready.
   const height = metres(tags['roof:height']);
-  const hasHeight = metres(tags['building:height'] ?? tags.height) > base;
+  const hasHeight = explicitBuildingHeight(tags) > base;
   if (height > 0 && (height > 500 || (hasHeight && height > top - base))) return props;
   // RoofsLayer reads a property, not a paint expression, and otherwise paints
   // uncoloured roofs brown. Use the existing theme fills only on shaped roofs.
   props.render_roof_color = roof || BUILDING_FILLS.light;
   props.render_roof_dark_color = roof || BUILDING_FILLS.dark;
   props.render_roof_shape = shape;
-  props.render_roof_top_m = hasHeight ? top : top + height;
+  if (hasHeight || height > 0) {
+    props.render_roof_top_m = hasHeight ? top : top + height;
+  } else {
+    // Omit height to activate roofAbove. The plugin then leaves the walls
+    // intact and starts its inferred roof at exactly our extrusion top.
+    props.render_roof_floors = top / LANDMARKS_FLOOR_M;
+  }
   if (height > 0) props.render_roof_height_m = height;
   const angle = Number(tags['roof:angle']);
   if (angle > 0 && angle < 90) props.render_roof_angle = angle;

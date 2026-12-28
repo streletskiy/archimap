@@ -298,6 +298,19 @@ test('both tile exports preserve wall heights and only style tagged features and
   assert.equal(uncoloured.render_roof_dark_color, '#64748b');
   const explicit = read('building', 0, JSON.stringify({ ...JSON.parse(tags), height: '20' }));
   assert.equal(explicit.render_roof_top_m, 20);
+  assert.equal(explicit.render_roof_floors, undefined);
+
+  // The upper part starts on floor five and ends at six. Older database
+  // snapshots stored 35.2 m for this part. Both export paths must agree.
+  const raisedTags = JSON.stringify({ 'building:levels': '6', 'building:min_level': '5', 'roof:shape': 'hipped' });
+  const upper = read('building_part', 0, raisedTags);
+  assert.deepEqual(upper, JSON.parse(
+    formatRenderedGeojsonFeatureLine('way', 10, polygon, 'building_part', 35.2, 16, 0, raisedTags)
+  ).properties);
+  assert.equal(upper.render_min_height_m, 16);
+  assert.equal(upper.render_height_m, 19.2);
+  assert.equal(upper.render_roof_top_m, undefined);
+  assert.equal(upper.render_roof_floors * 3, 19.2);
 });
 
 test('formatGeojsonFeatureLine derives building_part feature kind from tags json', () => {
@@ -399,7 +412,7 @@ test('buildFeature3dPropertiesFromTagsJson derives top and base height from leve
   const properties = buildFeature3dPropertiesFromTagsJson('{"building:levels":"5","min_level":"2","min_height":"5.5"}');
 
   assert.deepEqual(properties, {
-    render_height_m: 22.4,
+    render_height_m: 16,
     render_min_height_m: 6.4
   });
 });

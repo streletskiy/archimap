@@ -70,6 +70,7 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
       extrusionLayer: [wallId, partId],
       fields: {
         height: 'render_roof_top_m',
+        num_floors: 'render_roof_floors',
         min_height: 'render_min_height_m',
         has_parts: 'render_hide_base_when_parts',
         roof_shape: 'render_roof_shape',
