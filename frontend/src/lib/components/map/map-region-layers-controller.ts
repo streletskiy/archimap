@@ -1,5 +1,5 @@
 import {
-  bringBaseLabelLayersAboveCustomLayers,
+  syncBaseLabelLayerOrder,
   bringSearchResultsLayersToFront,
   ensureSearchResultsSourceAndLayers
 } from '../../services/map/map-layer-utils.js';
@@ -366,7 +366,7 @@ export function createMapRegionLayersController({
       }
     }
     bringSearchResultsLayersToFront(map);
-    bringBaseLabelLayersAboveCustomLayers(map);
+    syncBaseLabelLayerOrder(map, { buildings3dEnabled, activeRegions: nextActiveRegions });
 
     onBindStyleInteractionHandlers?.();
     onApplySelectionFromStore?.(getSelectedBuilding?.());

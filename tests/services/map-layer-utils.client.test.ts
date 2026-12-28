@@ -595,8 +595,41 @@ test('applyLabelLayerVisibility does not force hidden ferry labels visible again
   assert.equal(map.layers.get('Road labels').layout.visibility, 'visible');
 });
 
-test('bringBaseLabelLayersAboveCustomLayers keeps labels above building layers but below search results', async () => {
-  const { bringBaseLabelLayersAboveCustomLayers } = await loadMapLayerUtils();
+test('3D walls and roofs cover basemap labels across source and mode changes', async () => {
+  const { syncBaseLabelLayerOrder } = await loadMapLayerUtils();
+  for (const sources of [
+    ['overpass-buildings-source', 'region-buildings-7'],
+    ['region-buildings-7', 'region-buildings-3']
+  ]) {
+    const map = createMapStub();
+    const options = { buildings3dEnabled: true, activeRegions: [{ id: 3 }, { id: 7 }] };
+    map.addLayer({ id: 'waterway_label', type: 'symbol' });
+    for (const source of sources) {
+      map.addLayer({ id: source + '-extrusion', type: 'fill-extrusion' });
+      map.addLayer({ id: source + '-fill', type: 'fill' });
+      map.addLayer({ id: source + '-part-extrusion', type: 'fill-extrusion' });
+      map.addLayer({ id: source + '-roofs', type: 'custom' });
+    }
+    map.addLayer({ id: 'road_label', type: 'symbol' });
+    map.addLayer({ id: 'filter-fallback-points-abc-counts', type: 'symbol' });
+    map.addLayer({ id: 'search-results-clusters-count-layer', type: 'symbol' });
+    syncBaseLabelLayerOrder(map, options);
+    const ordered = Array.from(map.layers.keys());
+    assert.deepEqual(ordered.slice(0, 3), ['waterway_label', 'road_label', sources[0] + '-extrusion']);
+    assert.deepEqual(ordered.slice(-2), ['filter-fallback-points-abc-counts', 'search-results-clusters-count-layer']);
+    syncBaseLabelLayerOrder(map, options);
+    assert.equal(map.moveCalls.length, 1);
+    syncBaseLabelLayerOrder(map, { ...options, buildings3dEnabled: false });
+    assert.deepEqual(Array.from(map.layers.keys()).slice(-3), [
+      'waterway_label', 'road_label', 'search-results-clusters-count-layer'
+    ]);
+    syncBaseLabelLayerOrder(map, options);
+    assert.deepEqual(Array.from(map.layers.keys()), ordered);
+  }
+});
+
+test('syncBaseLabelLayerOrder keeps 2D labels above building layers but below search results', async () => {
+  const { syncBaseLabelLayerOrder } = await loadMapLayerUtils();
   const map = createMapStub();
 
   map.addLayer({ id: 'building', type: 'fill', paint: {} });
@@ -608,7 +641,7 @@ test('bringBaseLabelLayersAboveCustomLayers keeps labels above building layers b
   map.addLayer({ id: 'search-results-clusters-count-layer', type: 'symbol', paint: {} });
   map.addLayer({ id: 'search-results-points-layer', type: 'circle', paint: {} });
 
-  bringBaseLabelLayersAboveCustomLayers(map);
+  syncBaseLabelLayerOrder(map);
 
   assert.deepEqual(Array.from(map.layers.keys()), [
     'building',
