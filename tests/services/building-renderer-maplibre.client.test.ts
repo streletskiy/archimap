@@ -94,6 +94,56 @@ function createMapStub() {
   };
 }
 
+async function loadRoofModule() {
+  const modulePath = path.resolve('frontend/src/lib/services/map/hipped-roofs.ts');
+  const { createRoofModule } = await import(pathToFileURL(modulePath).href);
+  return createRoofModule({ id: 'roofs', source: 'region', extrusionLayer: 'walls' });
+}
+
+test('hipped roofs meet the walls at both setbacks on Minina 18/3', async () => {
+  const roofs = await loadRoofModule();
+  // OpenStreetMap way 152696928, including the two projecting wings.
+  const ring = [
+    [44.0173926, 56.3280222], [44.0177193, 56.3279334], [44.0177957, 56.3280197],
+    [44.0178466, 56.3280059], [44.0178752, 56.3280382], [44.0178266, 56.3280515],
+    [44.0178527, 56.328081], [44.017597, 56.3281506], [44.0176426, 56.3282021],
+    [44.0175694, 56.328222], [44.017505, 56.3281493], [44.0174063, 56.3280377],
+    [44.0173926, 56.3280222]
+  ];
+  const footprint = { id: 152696928, centroid: [44.017617, 56.328086], polygons: [[ring]] };
+  const props = { shape: 'hipped', height: 6.4, minHeight: 0, roofAbove: true };
+  const { mesh, roofHeight } = roofs.build(footprint, props);
+  assert.ok(roofHeight > 5 && roofHeight < 5.5);
+  assert.ok(mesh.normals.every((n, i) => i % 3 !== 1 || n > 0));
+  const eaves = new Set();
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const [x, y, z] = mesh.positions.slice(i, i + 3);
+    if (y === 0) eaves.add([x, z].join(','));
+  }
+  assert.equal(eaves.size, ring.length - 1);
+  const tagged = roofs.build(footprint, { ...props, roofAbove: false, roofHeight: 2 });
+  assert.equal(tagged.roofHeight, 2);
+  assert.equal(Math.max(...tagged.mesh.positions.filter((_, i) => i % 3 === 1)), 2);
+});
+
+test('hipped roofs leave the inner courtyard open', async () => {
+  const roofs = await loadRoofModule();
+  const square = (d) => [[-d, -d], [d, -d], [d, d], [-d, d], [-d, -d]];
+  const footprint = {
+    id: 2, centroid: [0, 0], polygons: [[square(0.00015), square(0.00005).reverse()]]
+  };
+  const { mesh, roofHeight } = roofs.build(footprint, {
+    shape: 'hipped', height: 12, minHeight: 0, roofAngle: 45
+  });
+  assert.ok(roofHeight > 5.5 && roofHeight < 5.6);
+  assert.ok(mesh.normals.every((n, i) => i % 3 !== 1 || n > 0));
+  for (let i = 0; i < mesh.positions.length; i += 9) {
+    const triangle = mesh.positions.slice(i, i + 9);
+    assert.ok([0, 2].some((axis) => [1, -1].some((sign) =>
+      [0, 3, 6].every((offset) => sign * triangle[offset + axis] > 5.5))));
+  }
+});
+
 test('building-renderer-maplibre adds region layers through the backend contract', async () => {
   const { BUILDING_RENDERER_KIND, getMapLibreBuildingRenderer } = await loadBuildingRendererMapLibre();
   const renderer = getMapLibreBuildingRenderer();
