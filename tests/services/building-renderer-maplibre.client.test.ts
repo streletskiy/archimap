@@ -130,8 +130,8 @@ test('building-renderer-maplibre adds region layers through the backend contract
   assert.equal(map.getLayer('region-buildings-7-part-extrusion').layout.visibility, 'visible');
   assert.equal(map.getLayer('region-buildings-7-part-fill').layout.visibility, 'none');
   const originalHeight = ['coalesce', ['to-number', ['get', 'render_height_m']], 0];
-  assert.deepEqual(map.getLayer('region-buildings-7-extrusion').paint, {
-    'fill-extrusion-color': ['to-color', ['get', 'render_facade_color'], '#d3d3d1'],
+  const { 'fill-extrusion-color': initialColor, ...wallPaint } = map.getLayer('region-buildings-7-extrusion').paint;
+  assert.deepEqual(wallPaint, {
     'fill-extrusion-opacity': 1,
     'fill-extrusion-base': ['coalesce', ['to-number', ['get', 'render_min_height_m']], 0],
     'fill-extrusion-height': [
@@ -145,6 +145,24 @@ test('building-renderer-maplibre adds region layers through the backend contract
   const cap = map.getLayer('region-buildings-7-flat-roofs');
   assert.deepEqual(cap.paint['fill-extrusion-base'], cap.paint['fill-extrusion-height']);
   assert.deepEqual(cap.paint['fill-extrusion-color'], ['to-color', ['get', 'render_roof_color'], '#d3d3d1']);
+  const { createExpression } = require('../../frontend/node_modules/@maplibre/maplibre-gl-style-spec');
+  const wallIds = ['region-buildings-7-extrusion', 'region-buildings-7-part-extrusion'];
+  const evaluate = (paint, properties) => {
+    const compiled = createExpression(paint, { type: 'color' });
+    assert.equal(compiled.result, 'success');
+    return compiled.value.evaluate({ zoom: 16 }, { type: 'Polygon', properties }).toString();
+  };
+  const kremlin = { render_facade_color: '#b22222' };
+  assert.equal(evaluate(initialColor, kremlin), 'rgba(156,106,106,1)');
+  assert.equal(evaluate(initialColor, {}), 'rgba(211,211,209,1)');
+  for (const theme of ['light', 'dark', 'light']) {
+    renderer.applyBuildingThemePaint({ map, theme, extrusionLayerIds: [wallIds[0]], partExtrusionLayerIds: [wallIds[1]] });
+    for (const id of wallIds) {
+      const paint = map.getLayer(id).paint['fill-extrusion-color'];
+      assert.equal(evaluate(paint, kremlin), 'rgba(156,106,106,1)');
+      assert.equal(evaluate(paint, {}), theme === 'dark' ? 'rgba(100,116,139,1)' : 'rgba(211,211,209,1)');
+    }
+  }
 });
 
 test('building-renderer-maplibre switches building overlays in 3d mode', async () => {

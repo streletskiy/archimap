@@ -52,7 +52,19 @@ function ensureLayerVisibility(map, layerId, visibility) {
 }
 
 function facadeColor(fallback: string) {
-  return ['to-color', ['get', 'render_facade_color'], fallback];
+  // Match maplibre-landmarks' gable colours from the very first frame.
+  // Keep 60% of the saturation and map the sRGB range to 30–88% brightness.
+  const channel = (i: number) => ['at', i, ['var', 'facade']];
+  const luma = ['+', ['*', 0.299, channel(0)], ['*', 0.587, channel(1)], ['*', 0.114, channel(2)]];
+  const toned = (i: number) => [
+    '+', 255 * 0.3, ['*', 0.88 - 0.3, ['+', ['*', 0.6, channel(i)], ['*', 0.4, luma]]]
+  ];
+  return [
+    'case',
+    ['has', 'render_facade_color'],
+    ['let', 'facade', ['to-rgba', ['to-color', ['get', 'render_facade_color']]], ['rgb', toned(0), toned(1), toned(2)]],
+    fallback
+  ];
 }
 
 // ROOF_STATE from the lazy-loaded maplibre-landmarks package. It is absent
