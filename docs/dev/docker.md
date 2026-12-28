@@ -38,7 +38,7 @@ Reference: [`Dockerfile`](../../Dockerfile)
 
 6. `runtime`
 
-- Uses digest-pinned `node:24.24.0-alpine3.24`.
+- Uses digest-pinned `node:26.15.1-alpine3.25`.
 - Contains only runtime assets:
   - backend runtime code (`server.sveltekit.ts`, `server.ts`, `src/`, `scripts/`, `workers/`)
   - `frontend/build`
@@ -156,14 +156,14 @@ The `archimap` service also sets `pull_policy: never`. Compose therefore does no
 
 ## PostgreSQL + PostGIS (default in Compose)
 
-`docker-compose.yml` starts `db-postgres` by default.
+`docker-compose.yml` starts PostgreSQL 19 with PostGIS 3.7 by default. Existing installations must [migrate the database and Redis volumes](../runbook.md#upgrading-to-0110) before starting this stack.
 
 ```bash
 docker compose up -d
 ```
 
 The Compose service sets `shm_size: 512m` for `db-postgres` because Docker's default 64MB `/dev/shm` is often too small for PostGIS parallel workers and bbox filter queries.
-It also sets `log_autovacuum_min_duration=-1` to suppress noisy autovacuum skip messages from the long-lived `region_import_stage` table during managed syncs.
+It logs autovacuum runs lasting at least five seconds. New databases use ICU collation with the en-US locale.
 
 Pending PostgreSQL migrations are applied automatically on app startup. Manual migrations/smoke remain available in the compose network for recovery or verification:
 

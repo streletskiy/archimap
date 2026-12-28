@@ -7,9 +7,9 @@
 - `npm run build`: production frontend build.
 - `npm run frontend:build`: production frontend build only. It first regenerates `frontend/static/theme-init.js` from `frontend/src/theme-init.ts`, then synchronizes SvelteKit types using `frontend/vite.config.ts`.
 - `npm run start`: run server.
-- `npm run lint`: backend + frontend lint.
-- `npm run frontend:lint`: frontend ESLint only.
-- `npm run frontend:check`: Svelte/type-level frontend validation. It synchronizes SvelteKit 3 configuration from `frontend/vite.config.ts`.
+- `npm run lint` checks TypeScript with Oxlint and JavaScript and Svelte components with ESLint.
+- `npm run frontend:lint` runs the frontend portion of those checks.
+- `npm run frontend:check` synchronizes SvelteKit configuration and runs Svelte diagnostics with TypeScript 7 and the Svelte content mapper. Warnings fail the check.
 - `npm run frontend:preview`: preview the built frontend locally. It first regenerates `frontend/static/theme-init.js` from `frontend/src/theme-init.ts`, then synchronizes SvelteKit types using `frontend/vite.config.ts`.
 - `npm run test`: CI-like non-E2E local gate (`frontend:build` + unit + integration + syntax + security + smoke).
 - [`node --import tsx scripts/generate-version.ts`](../../scripts/generate-version.ts): generate backend/frontend build version files.

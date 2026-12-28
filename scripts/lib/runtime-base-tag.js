@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_DOCKERFILE = path.join(REPO_ROOT, 'Dockerfile');
-const DEFAULT_PLANETILER_VERSION = String(process.env.PLANETILER_VERSION || '0.10.2').trim() || '0.10.2';
+const DEFAULT_PLANETILER_VERSION = String(process.env.PLANETILER_VERSION || '0.12.0').trim() || '0.12.0';
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {

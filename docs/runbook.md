@@ -2,6 +2,8 @@
 
 ## Production deploy
 
+For the first deployment of 0.11.0, complete the [database upgrade](#upgrading-to-0110) before the routine application steps below.
+
 1. Set required secrets/env:
    - `SESSION_SECRET`
    - `APP_BASE_URL`
@@ -59,38 +61,40 @@ Pushing an `X.Y.Z` Git tag starts `.github/workflows/docker-release.yml`. Wait f
 publish and verify `streletskiy/archimap:X.Y.Z` and `streletskiy/archimap:latest` for both
 `linux/amd64` and `linux/arm64` before publishing the matching GitHub release.
 
-## Redis and osm2pgsql image updates
+## Upgrading to 0.11.0
 
-These images keep their upstream application versions and apply Alpine package updates.
-Push a tag such as `redis-7.4.12-r3` or `osm2pgsql-2.2.0-r3` on the verified commit
-to publish the corresponding image. Redis targets amd64 and arm64. The osm2pgsql
-image targets amd64, matching its upstream image.
+This release changes PostgreSQL from 16 to 19, PostGIS from 3.4 to 3.7 and Redis from 7 to 8. Plan a maintenance window. Test the restore on separate volumes first. The standard application migration script only updates the Archimap schema.
 
-Set `REDIS_IMAGE` or `OSM2PGSQL_IMAGE` to the verified digest reference and validate
-the Compose configuration. Pull the new image before the maintenance window and
-retain the old image for rollback. Recreate only the service being updated with
-its existing volumes. For Redis, verify `redis-cli PING`, AOF status, and web
-readiness. For osm2pgsql, wait for the region job queue to drain before changing
-its container, then verify `osm2pgsql --version` and sync-worker readiness.
+1. Save the existing Compose file, environment, image digests and volume names. Take a physical PostgreSQL backup with `pg_basebackup` and check it with `pg_verifybackup`. Store a separate protected copy off the host. Check the installed extensions, roles, encoding and locale. The new image includes vector PostGIS, topology, fuzzy matching, Tiger Geocoder and pg_stat_statements. Installations with additional extensions such as PostGIS raster need an image that supports them before migrating.
+2. Wait for region jobs to finish. Pause recovery and scheduled writers. Stop the web service and sync worker. Keep the old database running while taking a consistent logical dump. Use a protected directory and check each command's exit status. For the standard single application role, run the following in the old PostgreSQL container with a private backup volume mounted at `/backup`.
 
-## PostgreSQL and Planetiler image updates
+   ```sh
+   pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /backup/archimap.dump
+   pg_restore --list /backup/archimap.dump > /backup/contents.txt
+   ```
 
-Push a tag such as `postgres-16.16-r2` or `planetiler-0.11.2-r3` on the verified
-commit. The Compose image workflow publishes both amd64 and arm64. Use the
-verified digest in `POSTGRES_IMAGE` or `PLANETILER_IMAGE`.
+3. Initialize an isolated instance of the new PostgreSQL image with the same database and role. Mount a **new** volume at `/var/lib/postgresql`. The data directory is now `19/docker` under that mount. Use the Compose ICU and UTF-8 initialization arguments. Restore with the new container's tools and the backup mounted read-only. For custom roles, restore their definitions and grants separately.
 
-The PostgreSQL image keeps the existing PostgreSQL major, PostGIS extension
-version and Debian base. Before switching it in production, take a verified
-physical backup, start the candidate against an isolated copy, and check the
-PostGIS extension and collation versions. Review the PostgreSQL minor release
-notes for indexes that require rebuilding. Pause Archimap writers before
-recreating `db-postgres` with its existing volume, then verify the database
-and both Archimap services.
+   ```sh
+   pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error --no-owner /backup/archimap.dump
+   vacuumdb -U "$POSTGRES_USER" -d "$POSTGRES_DB" --analyze-in-stages
+   ```
 
-For Planetiler, wait for the region queue to drain, retain the previous image
-and recreate `planetiler`. The image uses Java 25. Verify the regional tile
-integration test against the candidate and check the published PMTiles after
-the worker returns to service.
+4. Compare row counts, sequence values, extension versions and index validity. Check the collation version, spatial queries and text search. If preparing the new instance from an online snapshot, compare with a fresh dump after stopping writers and reconcile all differences before switching.
+5. Check Redis persistence and wait for any AOF rewrite to finish. Stop Redis cleanly, copy the complete data directory including the AOF manifest to a separate volume, and test the new Redis image on the copy. Compare key counts allowing for expiring sessions. Verify `PING` and `INFO persistence`.
+6. Set the top-level Compose volume names for `postgres-data` and `redis-data` to the verified new volumes using `external: true` and `name`. Remove obsolete image overrides or pin the new digests. Validate with `docker compose config --quiet`. Stop isolated test instances before starting Compose services on those volumes. Verify PostgreSQL health and Redis persistence before starting the worker and web service.
+7. Verify readiness, the worker, map tiles, version and recovery task. Keep the old volumes intact. To roll back before accepting writes, stop the new services and restore the old configuration, images and volumes together. If writes have resumed, reconcile them before reverting. Never start an older server on the upgraded data directory.
+
+## Publishing Compose dependency images
+
+Push individual tags on the verified commit. Each tag builds the corresponding image for amd64 and arm64.
+
+- `postgres-19.0-r1` for `POSTGRES_IMAGE`
+- `redis-8.12.2-r1` for `REDIS_IMAGE`
+- `osm2pgsql-2.3.1-r1` for `OSM2PGSQL_IMAGE`
+- `planetiler-0.12.0-r1` for `PLANETILER_IMAGE`
+
+Pin the published digests. With an idle region queue, verify the osm2pgsql flex import and the real Planetiler tile integration test. Check that the worker is healthy and the published PMTiles archive serves range requests after cutover.
 
 ## Manual Docker release fallback
 

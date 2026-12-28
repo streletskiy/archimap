@@ -7,17 +7,33 @@ WORKDIR /src
 ADD --checksum=sha256:207a2045e890d3ca3326027c5f585733085960b401a49dbc00e3bb628c054cf8 \
     https://codeload.github.com/tianon/gosu/tar.gz/refs/tags/1.20 /tmp/gosu.tar.gz
 RUN tar -xzf /tmp/gosu.tar.gz --strip-components=1 \
-    && go get golang.org/x/sys@v0.44.0 \
+    && go get golang.org/x/sys@v0.51.0 \
     && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
       go build -trimpath -ldflags="-s -w" -o /out/gosu .
 
-FROM imresamu/postgis:16-3.4-bookworm@sha256:6da75969915039b7356058b4310d43fde88c275ada982c2dfee29da68445ff4d
+FROM postgres:19-alpine3.25@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 AS base
+RUN apk upgrade --no-cache \
+    && apk add --no-cache gmp geos proj json-c libxml2 pcre2 protobuf-c libstdc++
+
+FROM base AS postgis
+# The application stores vector geometry. Omit the unused GDAL raster dependency tree.
+RUN apk add --no-cache build-base perl pkgconf gmp-dev geos-dev proj-dev json-c-dev libxml2-dev \
+    pcre2-dev protobuf-c-dev protobuf-c gettext-dev
+ADD --checksum=sha256:2ea6a877939b9c9dcaad640d588f47e3e691b65df2159bfea55d5c910a213aad \
+    https://download.osgeo.org/postgis/source/postgis-3.7.1.tar.gz /tmp/postgis.tar.gz
+WORKDIR /src
+RUN tar xzf /tmp/postgis.tar.gz --strip-components=1 \
+    && ./configure --without-raster --without-sfcgal --with-pgconfig=/usr/local/bin/pg_config \
+    && make -j2 with_llvm=no \
+    && make install with_llvm=no DESTDIR=/stage
+
+# Existing databases include this extension, distributed separately since PostGIS 3.7.
+ADD --checksum=sha256:c33cfbfb40785db8754a36be66060e8d023773e7e1be8fb8a622bb3c48db9f54 \
+    https://download.osgeo.org/postgis/source/postgis_tiger_geocoder/postgis_tiger_geocoder-2025.2.tar.gz /tmp/tiger.tar.gz
+WORKDIR /tiger
+RUN tar xzf /tmp/tiger.tar.gz --strip-components=1 \
+    && make install DESTDIR=/stage
+
+FROM base
 COPY --from=gosu /out/gosu /usr/local/bin/gosu
-ENV PG_VERSION=16.16-1.pgdg12+1 GOSU_VERSION=1.20
-RUN apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
-    && apt-mark hold postgresql-16-postgis-3 postgresql-16-postgis-3-scripts \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade \
-      postgresql-16=16.16-1.pgdg12+1 postgresql-client-16=16.16-1.pgdg12+1 \
-    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/* \
-    && postgres --version
+COPY --from=postgis /stage/usr/local/ /usr/local/

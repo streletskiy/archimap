@@ -10,10 +10,7 @@ updates:
     ignore:
       # Keep Node.js types aligned with the supported runtime major.
       - dependency-name: '@types/node'
-        versions: ['>=25']
-      # typescript-eslint currently requires TypeScript below 6.1.
-      - dependency-name: typescript
-        versions: ['>=7']
+        versions: ['>=27']
     commit-message:
       prefix: 'deps'
     target-branch: dev

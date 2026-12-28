@@ -7,7 +7,7 @@ IMAGE="streletskiy/archimap"
 PLATFORMS="linux/amd64,linux/arm64"
 NO_CACHE=0
 CACHE_REF=""
-PLANETILER_VERSION="0.10.2"
+PLANETILER_VERSION="0.12.0"
 RUNTIME_BASE_TAG=""
 BUILDER="archimap-multiarch"
 SKIP_BINFMT_REPAIR=0
@@ -29,7 +29,7 @@ Options:
   --platforms <value>         Target platforms (default: linux/amd64,linux/arm64)
   --no-cache                  Disable build cache
   --cache-ref <value>         Cache image ref (default: <image>:buildcache)
-  --planetiler-version <value> Planetiler version (default: 0.10.2)
+  --planetiler-version <value> Planetiler version (default: 0.12.0)
   --runtime-base-tag <value>  Runtime base tag (default: derived from runtime-base stage hash)
   --builder <value>           Buildx builder name (default: archimap-multiarch)
   --skip-binfmt-repair        Skip binfmt auto-install

@@ -1,24 +1,22 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "target": "ES2022",
-    "module": "CommonJS",
-    "moduleResolution": "Node",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "moduleDetection": "force",
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
     "paths": {
-      "$lib": ["frontend/src/lib"],
-      "$lib/*": ["frontend/src/lib/*"],
-      "$shared": ["src/lib/shared"],
-      "$shared/*": ["src/lib/shared/*"]
+      "$lib": ["./frontend/src/lib"],
+      "$lib/*": ["./frontend/src/lib/*"],
+      "$shared": ["./src/lib/shared"],
+      "$shared/*": ["./src/lib/shared/*"]
     },
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,
     "strict": false,
-    "ignoreDeprecations": "6.0",
     "noEmit": true,
     "forceConsistentCasingInFileNames": true
   },

@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26.15.1'
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
@@ -40,7 +40,12 @@ jobs:
       - name: Prettier check
         run: npm run format:check
 
-      - name: ESLint
+      - name: Check dependency trees
+        run: |
+          npm ls --all > /dev/null
+          npm --prefix frontend ls --all > /dev/null
+
+      - name: Oxlint and ESLint
         run: npm run lint
 
       - name: Audit backend and frontend dependencies
@@ -91,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db-postgres:
-        image: postgis/postgis:16-3.4
+        image: postgis/postgis:19-3.7@sha256:be7283bbe397ca1462e9706e9d667be18792332f9e14bac07f7562f7731a5201
         env:
           POSTGRES_DB: archimap
           POSTGRES_USER: archimap
@@ -113,7 +118,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26.15.1'
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
