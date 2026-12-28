@@ -1,20 +1,23 @@
 <script>
   import { cn } from '$lib/utils/ui.js';
 
-  export let idLabel = 'ID';
-  export let osmType = '';
-  export let osmId = '';
-  export let address = '';
-  export let markerText = '';
-  export let markerTitle = '';
-  export let markerClassName = '';
-  export let showBadgesRow = false;
-  export let className = '';
+  let {
+    idLabel = 'ID',
+    osmType = '',
+    osmId = '',
+    address = '',
+    markerText = '',
+    markerTitle = '',
+    markerClassName = '',
+    showBadgesRow = false,
+    className = '',
+    badges
+  } = $props();
 
-  $: normalizedAddress = String(address || '').trim() || '-';
-  $: normalizedMarkerText = String(markerText || '').trim();
-  $: normalizedOsmType = String(osmType || '').trim();
-  $: normalizedOsmId = String(osmId || '').trim();
+  let normalizedAddress = $derived(String(address || '').trim() || '-');
+  let normalizedMarkerText = $derived(String(markerText || '').trim());
+  let normalizedOsmType = $derived(String(osmType || '').trim());
+  let normalizedOsmId = $derived(String(osmId || '').trim());
 </script>
 
 <div
@@ -38,7 +41,7 @@
   </div>
   {#if showBadgesRow}
     <div class="edits-identity-cell__badges">
-      <slot name="badges" />
+      {@render badges?.()}
     </div>
   {/if}
 </div>

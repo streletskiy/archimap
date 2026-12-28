@@ -24,11 +24,11 @@
   const dataController = createAdminDataController();
   const filtersDirty = dataController.filtersDirty;
 
-  let activeTab = resolveAdminTabFromUrl(get(page).url);
-  let tabNavValue = activeTab;
-  let pendingUrlEditId = normalizeEditId(parseUrlState(get(page).url)?.editId);
+  let activeTab = $state(resolveAdminTabFromUrl(get(page).url));
+  let tabNavValue = $derived(activeTab);
+  let pendingUrlEditId = $state(normalizeEditId(parseUrlState(get(page).url)?.editId));
   let adminUrlSyncBusy = false;
-  let dataBootstrapTabKey;
+  let dataBootstrapTabKey = $state();
 
   function normalizeEditId(value) {
     const numeric = Number(value || 0);
@@ -72,7 +72,7 @@
     }
   }
 
-  $: {
+  $effect.pre(() => {
     const nextDataBootstrapTabKey =
       $session.user?.isMasterAdmin && (activeTab === 'data' || activeTab === 'filters')
         ? activeTab
@@ -83,11 +83,10 @@
     } else if (!nextDataBootstrapTabKey) {
       dataBootstrapTabKey = '';
     }
-    void dataBootstrapTabKey;
-  }
+  });
 
-  async function handleEditIdChange(event) {
-    pendingUrlEditId = normalizeEditId(event.detail?.editId);
+  async function handleEditIdChange(editId) {
+    pendingUrlEditId = normalizeEditId(editId);
     await replaceAdminUrlState({ editId: pendingUrlEditId }, activeTab);
   }
 
@@ -180,7 +179,7 @@
       <AdminEditsTab
         requestedEditId={pendingUrlEditId}
         isMasterAdmin={$session.user?.isMasterAdmin}
-        on:editidchange={handleEditIdChange}
+        onEditIdChange={handleEditIdChange}
       />
     {/if}
   </PortalFrame>

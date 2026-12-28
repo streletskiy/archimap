@@ -1,5 +1,5 @@
 <script>
-  export let imageUrl = '';
+  let { imageUrl = '' } = $props();
 </script>
 
 <div class="bg-muted relative hidden md:block" aria-hidden="true">

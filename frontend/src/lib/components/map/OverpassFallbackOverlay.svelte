@@ -8,61 +8,65 @@
   import { quintOut } from 'svelte/easing';
   import { fade, scale } from 'svelte/transition';
 
-  export let visible = false;
-  export let loading = false;
-  export let canLoad = false;
-  export let hasCachedData = false;
-  export let messageKey = 'idle';
-  export let message = '';
-  export let error = '';
-  export let progressDone = 0;
-  export let progressTotal = 0;
-  export let lastSyncedAt = 0;
-  export let onLoad = () => {};
-  export let onRefresh = () => {};
-  export let onClearCache = () => {};
-  let collapsed = false;
+  let {
+    visible = false,
+    loading = false,
+    canLoad = false,
+    hasCachedData = false,
+    messageKey = 'idle',
+    message = '',
+    error = '',
+    progressDone = 0,
+    progressTotal = 0,
+    lastSyncedAt = 0,
+    onLoad = () => {},
+    onRefresh = () => {},
+    onClearCache = () => {}
+  } = $props();
+  let collapsed = $state(false);
 
-  $: normalizedDone = Math.max(0, Math.trunc(Number(progressDone) || 0));
-  $: normalizedTotal = Math.max(0, Math.trunc(Number(progressTotal) || 0));
-  $: normalizedProgress = normalizedTotal > 0
+  let normalizedDone = $derived(Math.max(0, Math.trunc(Number(progressDone) || 0)));
+  let normalizedTotal = $derived(Math.max(0, Math.trunc(Number(progressTotal) || 0)));
+  let normalizedProgress = $derived(normalizedTotal > 0
     ? Math.max(0, Math.min(100, Math.round((normalizedDone / normalizedTotal) * 100)))
-    : 0;
-  $: normalizedLastSyncedAt = Math.max(0, Math.trunc(Number(lastSyncedAt) || 0));
-  $: messageText = String(message || '').trim();
-  $: title = $t('mapPage.overpassFallback.title');
-  $: body = $t('mapPage.overpassFallback.description');
-  $: loadButtonLabel = $t('mapPage.overpassFallback.loadAction');
-  $: refreshButtonLabel = $t('mapPage.overpassFallback.refreshAction');
-  $: clearCacheButtonLabel = $t('mapPage.overpassFallback.clearCache');
-  $: lastSyncLabel = $t('mapPage.overpassFallback.lastSync');
-  $: zoomHintLabel = $t('mapPage.overpassFallback.zoomIn');
-  $: cacheReadyLabel = $t('mapPage.overpassFallback.cacheReady');
-  $: collapseButtonLabel = $t('mapPage.overpassFallback.collapse');
-  $: expandButtonLabel = $t('mapPage.overpassFallback.expand');
-  $: isZoomTooLow = Boolean(!loading && !error && messageKey === 'zoomIn');
-  $: isCacheReady = Boolean(!loading && !error && messageKey === 'cacheReady');
-  $: zoomHint = isZoomTooLow ? zoomHintLabel : (isCacheReady ? cacheReadyLabel : messageText || cacheReadyLabel);
-  $: showZoomHint = Boolean(!loading && !error && (isZoomTooLow || isCacheReady));
-  $: showLoadAction = Boolean(!loading && !error && canLoad);
-  $: showRefreshAction = Boolean(hasCachedData && !loading && !error && (isCacheReady || canLoad));
-  $: showClearCacheAction = Boolean(hasCachedData && !loading);
-  $: hasLastSyncInfo = normalizedLastSyncedAt > 0;
-  $: showHeaderSyncMeta = Boolean(showLoadAction && hasLastSyncInfo);
-  $: showActionSyncMeta = Boolean(!showLoadAction && hasLastSyncInfo);
-  $: if (!visible) {
-    collapsed = false;
-  }
-  $: actionsLayoutClass = showLoadAction || showActionSyncMeta
+    : 0);
+  let normalizedLastSyncedAt = $derived(Math.max(0, Math.trunc(Number(lastSyncedAt) || 0)));
+  let messageText = $derived(String(message || '').trim());
+  let title = $derived($t('mapPage.overpassFallback.title'));
+  let body = $derived($t('mapPage.overpassFallback.description'));
+  let loadButtonLabel = $derived($t('mapPage.overpassFallback.loadAction'));
+  let refreshButtonLabel = $derived($t('mapPage.overpassFallback.refreshAction'));
+  let clearCacheButtonLabel = $derived($t('mapPage.overpassFallback.clearCache'));
+  let lastSyncLabel = $derived($t('mapPage.overpassFallback.lastSync'));
+  let zoomHintLabel = $derived($t('mapPage.overpassFallback.zoomIn'));
+  let cacheReadyLabel = $derived($t('mapPage.overpassFallback.cacheReady'));
+  let collapseButtonLabel = $derived($t('mapPage.overpassFallback.collapse'));
+  let expandButtonLabel = $derived($t('mapPage.overpassFallback.expand'));
+  let isZoomTooLow = $derived(Boolean(!loading && !error && messageKey === 'zoomIn'));
+  let isCacheReady = $derived(Boolean(!loading && !error && messageKey === 'cacheReady'));
+  let zoomHint = $derived(isZoomTooLow ? zoomHintLabel : (isCacheReady ? cacheReadyLabel : messageText || cacheReadyLabel));
+  let showZoomHint = $derived(Boolean(!loading && !error && (isZoomTooLow || isCacheReady)));
+  let showLoadAction = $derived(Boolean(!loading && !error && canLoad));
+  let showRefreshAction = $derived(Boolean(hasCachedData && !loading && !error && (isCacheReady || canLoad)));
+  let showClearCacheAction = $derived(Boolean(hasCachedData && !loading));
+  let hasLastSyncInfo = $derived(normalizedLastSyncedAt > 0);
+  let showHeaderSyncMeta = $derived(Boolean(showLoadAction && hasLastSyncInfo));
+  let showActionSyncMeta = $derived(Boolean(!showLoadAction && hasLastSyncInfo));
+  $effect.pre(() => {
+    if (!visible) {
+      collapsed = false;
+    }
+  });
+  let actionsLayoutClass = $derived(showLoadAction || showActionSyncMeta
     ? 'overpass-fallback-actions--split'
-    : 'overpass-fallback-actions--icons';
-  $: lastSyncedLabel = normalizedLastSyncedAt > 0
+    : 'overpass-fallback-actions--icons');
+  let lastSyncedLabel = $derived(normalizedLastSyncedAt > 0
     ? new Intl.DateTimeFormat(resolveUiLocaleTag($locale), {
         dateStyle: 'medium',
         timeStyle: 'short'
       }).format(new Date(normalizedLastSyncedAt))
-    : '';
-  $: showOverlay = Boolean(visible);
+    : '');
+  let showOverlay = $derived(Boolean(visible));
 
   function handleLoad(event) {
     event.preventDefault();

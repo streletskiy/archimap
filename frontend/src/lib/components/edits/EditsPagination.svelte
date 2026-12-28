@@ -2,14 +2,16 @@
   import { UiButton } from '$lib/components/base';
   import { cn } from '$lib/utils/ui.js';
 
-  export let page = 1;
-  export let pageCount = 0;
-  export let pageInfo = '';
-  export let loading = false;
-  export let previousLabel = 'Previous';
-  export let nextLabel = 'Next';
-  export let onPageChange = () => {};
-  export let className = '';
+  let {
+    page = 1,
+    pageCount = 0,
+    pageInfo = '',
+    loading = false,
+    previousLabel = 'Previous',
+    nextLabel = 'Next',
+    onPageChange = () => {},
+    className = ''
+  } = $props();
 
   function buildPageNavItems(currentPage, totalPages) {
     const total = Math.max(0, Math.trunc(Number(totalPages) || 0));
@@ -50,7 +52,7 @@
     onPageChange(nextPage);
   }
 
-  $: pageNavItems = buildPageNavItems(page, pageCount);
+  let pageNavItems = $derived(buildPageNavItems(page, pageCount));
 </script>
 
 {#if pageCount > 1}

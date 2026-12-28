@@ -1,9 +1,12 @@
 <script>
   import { UiLabel } from '$lib/components/base';
 
-  export let label = '';
-  export let forId = '';
-  export let note = '';
+  let {
+    label = '',
+    forId = '',
+    note = '',
+    children
+  } = $props();
 </script>
 
 <div class="form-row">
@@ -13,7 +16,7 @@
   {#if note}
     <p class="form-row-note">{note}</p>
   {/if}
-  <slot />
+  {@render children?.()}
 </div>
 
 <style>

@@ -1,5 +1,4 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
   import ColorPicker, { ChromeVariant } from 'svelte-awesome-color-picker';
   import * as Popover from '$lib/components/ui/popover';
   import { cn } from '$lib/utils/ui.js';
@@ -7,22 +6,22 @@
 
   const HEX_COLOR_RE = /^#?[0-9a-f]{6}$/i;
 
-  export let value = '#000000';
-  export let label = 'Color';
-  export let disabled = false;
-  export let className = '';
-  export let triggerClassName = '';
-  export let contentClassName = '';
-  export let swatches = [];
-  export let name = undefined;
-  export let onchange = undefined;
+  let {
+    value = $bindable('#000000'),
+    label = 'Color',
+    disabled = false,
+    className = '',
+    triggerClassName = '',
+    contentClassName = '',
+    swatches = [],
+    name = undefined,
+    onchange = undefined
+  } = $props();
 
-  const dispatch = createEventDispatcher();
-
-  let open = false;
-  let currentHex = normalizeHexColor(value, '#000000');
-  let hasExplicitValue = Boolean(normalizeHexColor(value, ''));
-  let hexInputValue = hasExplicitValue ? currentHex : '';
+  let open = $state(false);
+  const currentHex = $derived(normalizeHexColor(value, '#000000'));
+  const hasExplicitValue = $derived(Boolean(normalizeHexColor(value, '')));
+  let hexInputValue = $derived(hasExplicitValue ? currentHex : '');
 
   function normalizeHexColor(rawColor, fallback = '') {
     let color = String(rawColor || '').trim();
@@ -38,7 +37,6 @@
   function emitChange(nextHex) {
     const detail = { value: nextHex, hex: nextHex };
     onchange?.({ detail });
-    dispatch('change', detail);
   }
 
   function commitColor(rawColor) {
@@ -48,7 +46,6 @@
     if (nextHex === currentHex && nextHex === normalizeHexColor(value, currentHex)) {
       return;
     }
-    currentHex = nextHex;
     value = nextHex;
     emitChange(nextHex);
   }
@@ -82,21 +79,6 @@
     event.preventDefault();
     commitColor(hexInputValue);
     event.currentTarget.blur();
-  }
-
-  $: {
-    const normalizedValue = normalizeHexColor(value, '');
-    hasExplicitValue = Boolean(normalizedValue);
-    if (normalizedValue) {
-      if (normalizedValue !== currentHex) {
-        currentHex = normalizedValue;
-      }
-      if (hexInputValue !== normalizedValue) {
-        hexInputValue = normalizedValue;
-      }
-    } else if (hexInputValue !== '') {
-      hexInputValue = '';
-    }
   }
 </script>
 

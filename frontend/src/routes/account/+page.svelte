@@ -53,46 +53,52 @@
   const EDITS_PAGE_SIZE = 20;
   const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection', features: [] };
 
-  let activeTab = resolveAccountTabFromUrl(get(page).url);
-  let tabNavValue = activeTab;
+  let activeTab = $state(resolveAccountTabFromUrl(get(page).url));
+  let tabNavValue = $derived(activeTab);
   let accountUrlSyncBusy = false;
-  let firstName = '';
-  let lastName = '';
-  let email = '';
-  let currentPassword = '';
-  let newPassword = '';
-  let confirmNewPassword = '';
-  let profileStatus = '';
-  let passwordStatus = '';
+  let firstName = $state('');
+  let lastName = $state('');
+  let email = $state('');
+  let currentPassword = $state('');
+  let newPassword = $state('');
+  let confirmNewPassword = $state('');
+  let profileStatus = $state('');
+  let passwordStatus = $state('');
 
-  let edits = [];
-  let visibleEdits = [];
-  let visibleEditGroups = [];
-  let editsLoading = false;
-  let editsStatus;
-  let editsFilter = 'all';
-  let editsPage = 1;
-  let editsTotal = 0;
-  let editsPageCount = 0;
-  let editsQuery = '';
-  let editsDateRange = undefined;
-  let editsFilterItems;
-  let accountEditsPageInfo;
+  let edits = $state([]);
+  const visibleEdits = $derived(Array.isArray(edits) ? edits : []);
+  const visibleEditGroups = $derived(groupEditRows(visibleEdits));
+  let editsLoading = $state(false);
+  let editsStatus = $state();
+  let editsFilter = $state('all');
+  let editsPage = $state(1);
+  let editsTotal = $state(0);
+  let editsPageCount = $state(0);
+  let editsQuery = $state('');
+  let editsDateRange = $state(undefined);
+  let editsFilterItems = $derived([
+    { value: 'all', label: $t('account.edits.filterAll') },
+    { value: 'pending', label: $t('account.edits.filterPending') },
+    { value: 'accepted', label: $t('account.edits.filterAccepted') },
+    { value: 'partially_accepted', label: $t('account.edits.filterPartiallyAccepted') },
+    { value: 'rejected', label: $t('account.edits.filterRejected') },
+    { value: 'superseded', label: $t('account.edits.filterSuperseded') }
+  ]);
+  let accountEditsPageInfo = $derived(editsPageCount > 0 ? $t('account.edits.pageInfo', { page: editsPage, pages: editsPageCount }) : '');
   let editsReloadTimer = null;
   let editsRequestToken = 0;
-  let editsInitialLoadRequested = false;
+  let editsInitialLoadRequested = $state(false);
 
-  let selectedEdit = null;
-  let selectedEditGroupItems;
-  let selectedFeature = EMPTY_FEATURE_COLLECTION;
-  let detailLoading = false;
-  let detailStatus = '';
-  let detailPaneVisible = false;
-  let editActionBusy = false;
+  let selectedEdit = $state(null);
+  let selectedFeature = $state(EMPTY_FEATURE_COLLECTION);
+  let detailLoading = $state(false);
+  let detailStatus = $state('');
+  let detailPaneVisible = $state(false);
+  let editActionBusy = $state(false);
   let detailRequestToken = 0;
 
-  let mapEl;
-  let map = null;
+  let mapEl = $state();
+  let map = $state.raw(null);
   let maplibregl = null;
   let mapRuntimePromise = null;
   let protocol = null;
@@ -106,19 +112,6 @@
   });
   const centerByKey = new Map();
   const editIdByKey = new Map();
-
-  $: if ($session.authenticated) {
-    firstName = String($session.user?.firstName || '');
-    lastName = String($session.user?.lastName || '');
-    email = String($session.user?.email || '');
-    
-    // Ensure edits are loaded if we reload directly on the edits tab 
-    // and session hydrates after mount.
-    if (activeTab === 'edits' && !editsLoading && edits.length === 0 && !editsInitialLoadRequested) {
-      editsInitialLoadRequested = true;
-      loadEdits();
-    }
-  }
 
   const msg = (e, f) => String(e?.message || f);
 
@@ -422,11 +415,9 @@
         return;
       }
       edits = Array.isArray(data?.items) ? data.items : [];
-      visibleEdits = [...edits];
       editsTotal = Math.max(0, Number(data?.total || 0));
       editsPageCount = Math.max(0, pageCount || (editsTotal > 0 ? Math.ceil(editsTotal / EDITS_PAGE_SIZE) : 0));
       editsPage = Number.isInteger(Number(data?.page)) && Number(data.page) > 0 ? Number(data.page) : nextPage;
-      visibleEditGroups = groupEditRows(visibleEdits);
       await loadCenters(visibleEdits);
       await ensureMap();
       applyMapData();
@@ -436,8 +427,6 @@
         : translateNow('account.edits.statusEmpty');
     } catch (e) {
       edits = [];
-      visibleEdits = [];
-      visibleEditGroups = [];
       editsTotal = 0;
       editsPageCount = 0;
       editsStatus = msg(e, translateNow('account.edits.loadFailed'));
@@ -537,7 +526,6 @@
     closeEditPanel({ syncUrl: false });
   }
 
-
   async function replaceAccountUrl(tab, editId = null) {
     if (typeof window === 'undefined') return;
     const next = Number.isInteger(Number(editId)) && Number(editId) > 0 && tab === 'edits'
@@ -599,33 +587,6 @@
     await switchTab(nextTab);
   }
 
-  $: {
-    visibleEdits = Array.isArray(edits) ? edits : [];
-    visibleEditGroups = groupEditRows(visibleEdits);
-    const groupedEdits = visibleEditGroups;
-    const selectedKey = getEditKey(selectedEdit);
-    selectedEditGroupItems = selectedKey
-      ? (groupedEdits.find((group) => group.key === selectedKey)?.edits || (selectedEdit ? [selectedEdit] : []))
-      : (selectedEdit ? [selectedEdit] : []);
-    editIdByKey.clear();
-    for (const group of visibleEditGroups) {
-      if (group.latestEditId) editIdByKey.set(group.key, group.latestEditId);
-    }
-    if (map) {
-      applyMapData();
-      fitAllEdited();
-    }
-  }
-
-  $: accountEditsPageInfo = editsPageCount > 0 ? $t('account.edits.pageInfo', { page: editsPage, pages: editsPageCount }) : '';
-  $: editsFilterItems = [
-    { value: 'all', label: $t('account.edits.filterAll') },
-    { value: 'pending', label: $t('account.edits.filterPending') },
-    { value: 'accepted', label: $t('account.edits.filterAccepted') },
-    { value: 'partially_accepted', label: $t('account.edits.filterPartiallyAccepted') },
-    { value: 'rejected', label: $t('account.edits.filterRejected') },
-    { value: 'superseded', label: $t('account.edits.filterSuperseded') }
-  ];
   onMount(() => {
     const unsubscribePage = page.subscribe(($pageState) => {
       if (accountUrlSyncBusy) return;
@@ -667,6 +628,38 @@
       destroyMap();
     };
   });
+  $effect.pre(() => {
+    if ($session.authenticated) {
+      firstName = String($session.user?.firstName || '');
+      lastName = String($session.user?.lastName || '');
+      email = String($session.user?.email || '');
+
+      // Ensure edits are loaded if we reload directly on the edits tab
+      // and session hydrates after mount.
+      if (activeTab === 'edits' && !editsLoading && edits.length === 0 && !editsInitialLoadRequested) {
+        editsInitialLoadRequested = true;
+        loadEdits();
+      }
+    }
+  });
+  const selectedEditGroupItems = $derived.by(() => {
+    const groupedEdits = visibleEditGroups;
+    const selectedKey = getEditKey(selectedEdit);
+    return selectedKey
+      ? (groupedEdits.find((group) => group.key === selectedKey)?.edits || (selectedEdit ? [selectedEdit] : []))
+      : (selectedEdit ? [selectedEdit] : []);
+  });
+
+  $effect.pre(() => {
+    editIdByKey.clear();
+    for (const group of visibleEditGroups) {
+      if (group.latestEditId) editIdByKey.set(group.key, group.latestEditId);
+    }
+    if (map) {
+      applyMapData();
+      fitAllEdited();
+    }
+  });
 </script>
 
 {#if !$session.authenticated}
@@ -678,10 +671,12 @@
   </PortalFrame>
 {:else}
   <PortalFrame title={$t('account.title')} description={$t('account.subtitle')}>
-    <svelte:fragment slot="meta">
-      <UiBadge variant="default"><strong>{$t('account.profile.email')}</strong>{email || '-'}</UiBadge>
-      <UiBadge variant="accent"><strong>{$t('account.tabs.edits')}</strong>{editsTotal}</UiBadge>
-    </svelte:fragment>
+    {#snippet meta()}
+
+        <UiBadge variant="default"><strong>{$t('account.profile.email')}</strong>{email || '-'}</UiBadge>
+        <UiBadge variant="accent"><strong>{$t('account.tabs.edits')}</strong>{editsTotal}</UiBadge>
+
+      {/snippet}
 
     <UiTabsNav
       bind:value={tabNavValue}
@@ -695,7 +690,7 @@
       <div class="mt-4 grid gap-4 xl:grid-cols-3">
           <section class="rounded-2xl border ui-border ui-surface-muted p-4">
             <h3 class="text-base font-bold ui-text-strong">{$t('account.profile.title')}</h3>
-            <form class="mt-4 grid gap-4" on:submit={saveProfile}>
+            <form class="mt-4 grid gap-4" onsubmit={saveProfile}>
               <div class="grid gap-1.5">
                 <UiLabel for="account-first-name">{$t('account.profile.firstName')}</UiLabel>
                 <UiInput id="account-first-name" bind:value={firstName} />
@@ -716,7 +711,7 @@
           </section>
           <section class="rounded-2xl border ui-border ui-surface-muted p-4">
             <h3 class="text-base font-bold ui-text-strong">{$t('account.security.title')}</h3>
-            <form class="mt-4 grid gap-4" on:submit={changePassword}>
+            <form class="mt-4 grid gap-4" onsubmit={changePassword}>
               <div class="grid gap-1.5">
                 <UiLabel for="account-current-password">{$t('account.security.currentPassword')}</UiLabel>
                 <UiInput
@@ -846,8 +841,8 @@
                 </UiTableRow>
               {:else}
                 {#each visibleEditGroups as group (group.key)}
-                  {@const statusMeta = group.latestStatusMeta}
-                  {@const counters = group.latestCounters}
+                  {const statusMeta = $derived(group.latestStatusMeta)}
+                  {const counters = $derived(group.latestCounters)}
                   <UiTableRow
                     className="cursor-pointer hover:[&>td]:[background:color-mix(in_srgb,var(--accent-soft)_44%,var(--panel-solid))]"
                     onclick={() => openEdit(group.latestEditId || group.edits?.[0]?.id || group.edits?.[0]?.editId)}
@@ -862,19 +857,21 @@
                         markerTitle={group.totalEdits > 1 ? $t('account.edits.groupTitle') : ''}
                         showBadgesRow={Boolean(group.latest?.orphaned || (group.latest && !group.latest.osmPresent && !group.latest.orphaned) || group.latest?.sourceOsmChanged)}
                       >
-                        <svelte:fragment slot="badges">
-                        {@const overpassBacked = isOverpassBackedEdit(group.latest)}
-                        {#if group.latest?.orphaned}
-                          <span class="rounded-md ui-surface-danger px-2 py-1 text-[11px] font-semibold ui-text-danger">{$t('account.edits.orphaned')}</span>
-                        {:else if overpassBacked}
-                          <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">{$t('account.edits.overpassSource')}</span>
-                        {:else if group.latest && !group.latest.osmPresent && !group.latest.orphaned}
-                          <span class="rounded-md ui-surface-warning px-2 py-1 text-[11px] font-semibold ui-text-warning">{$t('account.edits.missingTarget')}</span>
-                        {/if}
-                        {#if group.latest?.sourceOsmChanged}
-                          <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">{$t('account.edits.osmChanged')}</span>
-                        {/if}
-                        </svelte:fragment>
+                        {#snippet badges()}
+
+                          {const overpassBacked = $derived(isOverpassBackedEdit(group.latest))}
+                          {#if group.latest?.orphaned}
+                            <span class="rounded-md ui-surface-danger px-2 py-1 text-[11px] font-semibold ui-text-danger">{$t('account.edits.orphaned')}</span>
+                          {:else if overpassBacked}
+                            <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">{$t('account.edits.overpassSource')}</span>
+                          {:else if group.latest && !group.latest.osmPresent && !group.latest.orphaned}
+                            <span class="rounded-md ui-surface-warning px-2 py-1 text-[11px] font-semibold ui-text-warning">{$t('account.edits.missingTarget')}</span>
+                          {/if}
+                          {#if group.latest?.sourceOsmChanged}
+                            <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">{$t('account.edits.osmChanged')}</span>
+                          {/if}
+
+                                                      {/snippet}
                       </EditsIdentityCell>
                     </UiTableCell>
                     <UiTableCell>{group.latestCreatedBy || '-'}</UiTableCell>
@@ -930,7 +927,7 @@
               {:else if !selectedEdit}
                 <p class="text-sm ui-text-subtle">{$t('account.edits.selectHint')}</p>
               {:else}
-                {@const selectedStatusMeta = getDisplayEditStatusMeta(selectedEdit, translateNow, 'account.edits')}
+                {const selectedStatusMeta = $derived(getDisplayEditStatusMeta(selectedEdit, translateNow, 'account.edits'))}
                 <p class="edit-detail-meta flex flex-wrap items-center gap-2 text-sm ui-text-muted">
                   <span class="edit-detail-meta-primary">{$t('account.edits.id')}: {selectedEdit.editId || selectedEdit.id} | {selectedEdit.osmType}/{selectedEdit.osmId}</span>
                   {#if selectedEdit.syncChangesetId && selectedEditGroupItems.length <= 1}
@@ -977,8 +974,8 @@
                     </div>
                     <div class="mt-2 space-y-2">
                       {#each selectedEditGroupItems as groupEdit (`group-edit-${groupEdit.id || groupEdit.editId}`)}
-                        {@const groupStatusMeta = getDisplayEditStatusMeta(groupEdit, translateNow, 'account.edits')}
-                        {@const groupCounters = getChangeCounters(groupEdit.changes)}
+                        {const groupStatusMeta = $derived(getDisplayEditStatusMeta(groupEdit, translateNow, 'account.edits'))}
+                        {const groupCounters = $derived(getChangeCounters(groupEdit.changes))}
                         <div class="rounded-lg border ui-border ui-surface-base p-2">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
@@ -1016,7 +1013,7 @@
                     </div>
                   </div>
                 {/if}
-                {@const overpassBacked = isOverpassBackedEdit(selectedEdit)}
+                {const overpassBacked = $derived(isOverpassBackedEdit(selectedEdit))}
                 {#if overpassBacked}
                   <div class="rounded-xl border ui-border ui-surface-info p-3 text-sm ui-text-body">
                     <p class="font-semibold ui-text-info">{$t('account.edits.overpassSource')}</p>

@@ -7,22 +7,46 @@
   import { formatUiDate, getSyncBadgeMeta } from '$lib/utils/edit-ui';
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
 
-  export let open = false;
-  export let selectedCandidate = null;
-  export let selectedCandidateDetail = null;
-  export let detailBusy = false;
-  export let isMasterAdmin = false;
-  export let onClose = () => {};
-  export let onRefresh = () => {};
-  export let onSync = () => {};
+  let {
+    open = false,
+    selectedCandidate = null,
+    selectedCandidateDetail = null,
+    detailBusy = false,
+    isMasterAdmin = false,
+    onClose = () => {},
+    onRefresh = () => {},
+    onSync = () => {}
+  } = $props();
 
-  let modalEl = null;
-  let hadOpenState = false;
-  let detailCandidate;
-  let candidateAddress;
-  let currentTags = {};
-  let desiredTags = {};
-  let computedDiff;
+  let modalEl = $state(null);
+  let hadOpenState = $state(false);
+  let detailCandidate = $derived(selectedCandidateDetail &&
+    (selectedCandidateDetail.syncStatus || selectedCandidateDetail.syncReadOnly || selectedCandidateDetail.liveElement || selectedCandidateDetail.currentContourTags)
+      ? selectedCandidateDetail
+      : selectedCandidate);
+  let candidateAddress = $derived(getCandidateAddress(detailCandidate || selectedCandidate));
+  const currentTags = $derived(selectedCandidateDetail?.liveElement?.tags || selectedCandidateDetail?.currentContourTags || {});
+  const desiredTags = $derived(selectedCandidateDetail?.desiredTags || selectedCandidateDetail?.localState || {});
+  let computedDiff = $derived((() => {
+    if (!selectedCandidateDetail) return [];
+    const keys = new Set([...Object.keys(currentTags || {}), ...Object.keys(desiredTags || {})]);
+    const diff = [];
+    for (const key of [...keys].sort()) {
+      const cur = String(currentTags[key] ?? '');
+      const des = String(desiredTags[key] ?? '');
+      if (cur === '' && des !== '') {
+        diff.push({ type: 'added', key, val: des });
+      } else if (cur !== '' && des === '') {
+        diff.push({ type: 'removed', key, val: cur });
+      } else if (cur !== des) {
+        diff.push({ type: 'removed', key, val: cur });
+        diff.push({ type: 'added', key, val: des });
+      } else {
+        diff.push({ type: 'unchanged', key, val: cur });
+      }
+    }
+    return diff;
+  })());
 
   function isArchivedCandidate(candidate) {
     const normalized = String(candidate?.syncStatus || 'unsynced').trim().toLowerCase();
@@ -52,53 +76,25 @@
     }
   }
 
-  $: detailCandidate =
-    selectedCandidateDetail &&
-    (selectedCandidateDetail.syncStatus || selectedCandidateDetail.syncReadOnly || selectedCandidateDetail.liveElement || selectedCandidateDetail.currentContourTags)
-      ? selectedCandidateDetail
-      : selectedCandidate;
-  $: candidateAddress = getCandidateAddress(detailCandidate || selectedCandidate);
-  $: currentTags = selectedCandidateDetail?.liveElement?.tags || selectedCandidateDetail?.currentContourTags || {};
-  $: desiredTags = selectedCandidateDetail?.desiredTags || selectedCandidateDetail?.localState || {};
-  $: computedDiff = (() => {
-    if (!selectedCandidateDetail) return [];
-    const keys = new Set([...Object.keys(currentTags || {}), ...Object.keys(desiredTags || {})]);
-    const diff = [];
-    for (const key of [...keys].sort()) {
-      const cur = String(currentTags[key] ?? '');
-      const des = String(desiredTags[key] ?? '');
-      if (cur === '' && des !== '') {
-        diff.push({ type: 'added', key, val: des });
-      } else if (cur !== '' && des === '') {
-        diff.push({ type: 'removed', key, val: cur });
-      } else if (cur !== des) {
-        diff.push({ type: 'removed', key, val: cur });
-        diff.push({ type: 'added', key, val: des });
-      } else {
-        diff.push({ type: 'unchanged', key, val: cur });
-      }
+  $effect.pre(() => {
+    if (open && !hadOpenState) {
+      hadOpenState = true;
+      tick().then(() => modalEl?.focus());
+    } else if (!open && hadOpenState) {
+      hadOpenState = false;
     }
-    return diff;
-  })();
-
-  $: if (open && !hadOpenState) {
-    hadOpenState = true;
-    tick().then(() => modalEl?.focus());
-  } else if (!open && hadOpenState) {
-    hadOpenState = false;
-  }
-  $: void hadOpenState;
+  });
 </script>
 
 {#if open}
-  {@const syncMeta = getSyncBadgeMeta(detailCandidate?.syncStatus || selectedCandidate?.syncStatus, $t, 'admin.edits')}
+  {const syncMeta = $derived(getSyncBadgeMeta(detailCandidate?.syncStatus || selectedCandidate?.syncStatus, $t, 'admin.edits'))}
   <div class="osm-detail-modal-backdrop">
     <button
       type="button"
       class="osm-detail-modal-dismiss-layer"
       tabindex="-1"
       aria-label={$t('common.close')}
-      on:click={closeModal}
+      onclick={closeModal}
     ></button>
 
     <div
@@ -108,7 +104,7 @@
       aria-modal="true"
       aria-label={$t('admin.osm.detail.title')}
       tabindex="-1"
-      on:keydown={onModalKeydown}
+      onkeydown={onModalKeydown}
     >
       <div class="osm-detail-modal-header">
         <div class="min-w-0 space-y-1">

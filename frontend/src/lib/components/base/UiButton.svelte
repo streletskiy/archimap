@@ -2,14 +2,18 @@
   import { Button as PrimitiveButton } from '$lib/components/ui/button';
   import { cn } from '$lib/utils/ui.js';
 
-  export let variant = 'primary';
-  export let size = 'default';
-  export let href = undefined;
-  export let type = 'button';
-  export let className = '';
-  export let onclick = undefined;
-  export let onfocus = undefined;
-  export let onblur = undefined;
+  let {
+    variant = 'primary',
+    size = 'default',
+    href = undefined,
+    type = 'button',
+    className = '',
+    onclick = undefined,
+    onfocus = undefined,
+    onblur = undefined,
+    children,
+    ...rest
+  } = $props();
 
   const variantMap = {
     primary: 'default',
@@ -30,13 +34,13 @@
     'square-sm': 'icon-sm'
   };
 
-  $: primitiveVariant = variantMap[variant] || 'default';
-  $: primitiveSize = sizeMap[size] || 'default';
-  $: sizeClassName = {
+  let primitiveVariant = $derived(variantMap[variant] || 'default');
+  let primitiveSize = $derived(sizeMap[size] || 'default');
+  let sizeClassName = $derived({
     xs: 'ui-button--size-xs',
     close: 'ui-button--size-close',
     'square-sm': 'ui-button--size-square-sm'
-  }[size] || '';
+  }[size] || '');
 </script>
 
 <PrimitiveButton
@@ -48,7 +52,7 @@
   {onfocus}
   {onblur}
   class={cn(sizeClassName, className)}
-  {...$$restProps}
+  {...rest}
 >
-  <slot />
+  {@render children?.()}
 </PrimitiveButton>

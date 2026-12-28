@@ -2,16 +2,19 @@
   import { Input as PrimitiveInput } from '$lib/components/ui/input';
   import { cn } from '$lib/utils/ui.js';
 
-  export let value = '';
-  export let size = 'default';
-  export let className = '';
-  export let oninput = undefined;
-  export let onchange = undefined;
-  export let onfocus = undefined;
-  export let onblur = undefined;
-  export let onkeydown = undefined;
-  export let onkeyup = undefined;
-  let inputRef = null;
+  let {
+    value = $bindable(''),
+    size = 'default',
+    className = '',
+    oninput = undefined,
+    onchange = undefined,
+    onfocus = undefined,
+    onblur = undefined,
+    onkeydown = undefined,
+    onkeyup = undefined,
+    ...rest
+  } = $props();
+  let inputRef = $state(null);
 
   export function focus() {
     inputRef?.focus();
@@ -36,5 +39,5 @@
   {onkeydown}
   {onkeyup}
   class={cn(size === 'xs' && 'ui-input--xs', className)}
-  {...$$restProps}
+  {...rest}
 />

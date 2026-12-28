@@ -4,15 +4,17 @@
   import { UiTable, UiTableBody, UiTableCell, UiTableHead, UiTableHeader, UiTableRow } from '$lib/components/base';
   import { EditsPagination } from '$lib/components/edits';
 
-  export let controller = null;
-  export let selectedDataRegionId = null;
-  export let regionRuns = [];
-  export let regionRunsLoading = false;
-  export let regionRunsStatus = '';
-  export let regionRunsPage = 1;
-  export let regionRunsPageCount = 0;
-  export let regionRunsTotal = 0;
-  export let showPagination = true;
+  let {
+    controller = null,
+    selectedDataRegionId = null,
+    regionRuns = [],
+    regionRunsLoading = false,
+    regionRunsStatus = '',
+    regionRunsPage = 1,
+    regionRunsPageCount = 0,
+    regionRunsTotal = 0,
+    showPagination = true
+  } = $props();
 
   const REGION_RUNS_PAGE_SIZE = 20;
   const REGION_RUNS_SKELETON_DELAY_MS = 40;
@@ -105,9 +107,9 @@
                 </UiTableHeader>
                 <UiTableBody>
                   {#each regionRuns as run (`region-run-${run.id}`)}
-                    {@const runStatusMeta = controller.getRegionStatusMeta(run.status, run)}
-                    {@const subTotal = Number(run.subregionTotal || 0)}
-                    {@const subIndex = Number(run.subregionIndex || 0)}
+                    {const runStatusMeta = $derived(controller.getRegionStatusMeta(run.status, run))}
+                    {const subTotal = $derived(Number(run.subregionTotal || 0))}
+                    {const subIndex = $derived(Number(run.subregionIndex || 0))}
                     <UiTableRow>
                       <UiTableCell className="font-medium ui-text-strong">#{run.id}</UiTableCell>
                       <UiTableCell className="ui-text-muted">{controller.formatRunTriggerReason(run.triggerReason)}</UiTableCell>

@@ -29,10 +29,10 @@
     onClearFilters: () => resetBuildingFilterLayers()
   });
 
-  let MapCanvasComponent = null;
-  let mapImportFailed = false;
-  let editorLoadAttempt = 0;
-  let searchLoadAttempt = 0;
+  let MapCanvasComponent = $state(null);
+  let mapImportFailed = $state(false);
+  let editorLoadAttempt = $state(0);
+  let searchLoadAttempt = $state(0);
   async function loadMapCanvas() {
     mapImportFailed = false;
     try {
@@ -40,7 +40,7 @@
       if (urlStateMounted) MapCanvasComponent = module.default;
     } catch { if (urlStateMounted) mapImportFailed = true; }
   }
-  let urlStateMounted = false;
+  let urlStateMounted = $state(false);
   let removePopstateListener = null;
 
   // Keep URL-state sync local to the map shell so query updates do not force
@@ -80,12 +80,11 @@
     buildingDetailsManager.destroy();
   });
 
-  function onBuildingClick(event) {
-    buildingDetailsManager.selectBuilding(event?.detail);
+  function onBuildingClick(building) {
+    buildingDetailsManager.selectBuilding(building);
   }
 
-  async function onSelectSearchResult(event) {
-    const item = event?.detail || {};
+  async function onSelectSearchResult(item) {
     if (!item?.osmType || !item?.osmId) return;
     if (Number.isFinite(Number(item?.lon)) && Number.isFinite(Number(item?.lat))) {
       requestMapFocus({
@@ -108,61 +107,69 @@
     });
   }
 
-  async function onSaveBuildingEdit(event) {
-    await buildingDetailsManager.saveEdit(event?.detail);
+  async function onSaveBuildingEdit(edit) {
+    await buildingDetailsManager.saveEdit(edit);
   }
 
-  $: if (urlStateMounted) {
-    $mapReady;
-    $buildingModalOpen;
-    $selectedBuilding;
-    $buildingFilterLayers;
-    applyUrlStateFromLocation();
-  }
+  $effect.pre(() => {
+    if (urlStateMounted) {
+      $mapReady;
+      $buildingModalOpen;
+      $selectedBuilding;
+      $buildingFilterLayers;
+      applyUrlStateFromLocation();
+    }
+  });
 
-  $: if (urlStateMounted) {
-    urlStateManager.syncBuildingSelection({
-      mapReady: $mapReady,
-      buildingModalOpen: $buildingModalOpen,
-      selectedBuilding: $selectedBuilding
-    });
-  }
+  $effect.pre(() => {
+    if (urlStateMounted) {
+      urlStateManager.syncBuildingSelection({
+        mapReady: $mapReady,
+        buildingModalOpen: $buildingModalOpen,
+        selectedBuilding: $selectedBuilding
+      });
+    }
+  });
 
-  $: if (urlStateMounted) {
-    urlStateManager.syncCamera({
-      mapReady: $mapReady,
-      mapCenter: $mapCenter,
-      mapZoom: $mapZoom,
-      mapPitch: $mapPitch,
-      mapBearing: $mapBearing,
-      buildings3dEnabled: $mapBuildings3dEnabled
-    });
-  }
+  $effect.pre(() => {
+    if (urlStateMounted) {
+      urlStateManager.syncCamera({
+        mapReady: $mapReady,
+        mapCenter: $mapCenter,
+        mapZoom: $mapZoom,
+        mapPitch: $mapPitch,
+        mapBearing: $mapBearing,
+        buildings3dEnabled: $mapBuildings3dEnabled
+      });
+    }
+  });
 
-  $: if (urlStateMounted) {
-    urlStateManager.syncFilters({
-      currentFilters: $buildingFilterLayers
-    });
-  }
+  $effect.pre(() => {
+    if (urlStateMounted) {
+      urlStateManager.syncFilters({
+        currentFilters: $buildingFilterLayers
+      });
+    }
+  });
 </script>
 
 {#if MapCanvasComponent}
-  <svelte:component this={MapCanvasComponent} on:buildingClick={onBuildingClick} />
+  <MapCanvasComponent {onBuildingClick} />
 {:else}
   <div class="map-loading">{#if mapImportFailed}<p role="alert">{$t('mapPage.loadFailed')}</p><UiButton onclick={loadMapCanvas}>{$t('common.retry')}</UiButton>{:else}{$t('mapPage.mapLoading')}{/if}</div>
 {/if}
 {#if $buildingModalOpen}
 {#key editorLoadAttempt}
 {#await import('$lib/components/shell/BuildingModal.svelte') then modal}
-<svelte:component this={modal.default}
+<modal.default
   buildingDetails={$buildingDetailsManager.buildingDetails}
   selectedBuildingDetails={$buildingDetailsManager.selectedBuildingDetails}
   isAuthenticated={$session.authenticated}
   canEditBuildings={Boolean($session.user?.canEditBuildings || $session.user?.isAdmin)}
   savePending={$buildingDetailsManager.savePending}
   saveStatus={$buildingDetailsManager.saveStatus}
-  on:save={onSaveBuildingEdit}
-  on:close={closeBuildingSelection}
+  onsave={onSaveBuildingEdit}
+  onclose={closeBuildingSelection}
 />
 {:catch}
   <div class="editor-load-error" role="alert">{$t('common.loadFailed')} <UiButton onclick={() => editorLoadAttempt += 1}>{$t('common.retry')}</UiButton></div>
@@ -172,7 +179,7 @@
 {#if $searchState.modalOpen}
 {#key searchLoadAttempt}
 {#await import('$lib/components/shell/SearchModal.svelte') then modal}
-  <svelte:component this={modal.default} on:selectResult={onSelectSearchResult} />
+  <modal.default onSelectResult={onSelectSearchResult} />
 {:catch}
   <div class="editor-load-error" role="alert">{$t('common.loadFailed')} <UiButton onclick={() => searchLoadAttempt += 1}>{$t('common.retry')}</UiButton></div>
 {/await}

@@ -1,8 +1,11 @@
 <script>
-  export let size = 20;
-  export let width = size;
-  export let height = size;
-  export let title = '';
+  let {
+    size = 20,
+    width = size,
+    height = size,
+    title = '',
+    ...rest
+  } = $props();
 </script>
 
 <svg
@@ -12,7 +15,7 @@
   {height}
   aria-hidden={title ? undefined : 'true'}
   role={title ? 'img' : undefined}
-  {...$$restProps}
+  {...rest}
 >
   {#if title}
     <title>{title}</title>

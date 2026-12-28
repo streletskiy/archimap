@@ -4,18 +4,18 @@
   import { availableLocales, locale, t } from '$lib/i18n/index';
   import { formatUiDate } from '$lib/utils/edit-ui';
 
-  export let controller;
+  let { controller } = $props();
 
-  const dataSettings = controller.dataSettings;
-  const dataLoading = controller.dataLoading;
-  const filterPresetItems = controller.filterPresetItems;
-  const selectedFilterPresetId = controller.selectedFilterPresetId;
-  const filterPresetDraft = controller.filterPresetDraft;
-  const filterPresetDraftJsonPreview = controller.filterPresetDraftJsonPreview;
-  const filterPresetDirty = controller.filterPresetDirty;
-  const filterPresetLoading = controller.filterPresetLoading;
-  const filterPresetSaving = controller.filterPresetSaving;
-  const filterPresetDeleting = controller.filterPresetDeleting;
+  const dataSettings = $derived(controller.dataSettings);
+  const dataLoading = $derived(controller.dataLoading);
+  const filterPresetItems = $derived(controller.filterPresetItems);
+  const selectedFilterPresetId = $derived(controller.selectedFilterPresetId);
+  const filterPresetDraft = $derived(controller.filterPresetDraft);
+  const filterPresetDraftJsonPreview = $derived(controller.filterPresetDraftJsonPreview);
+  const filterPresetDirty = $derived(controller.filterPresetDirty);
+  const filterPresetLoading = $derived(controller.filterPresetLoading);
+  const filterPresetSaving = $derived(controller.filterPresetSaving);
+  const filterPresetDeleting = $derived(controller.filterPresetDeleting);
   const presetNameLocales = Array.isArray(availableLocales) && availableLocales.length > 0
     ? availableLocales
     : ['en'];
@@ -191,7 +191,7 @@
           loadingTagKeysLabel={$t('admin.data.filterPresets.tagKeysLoading')}
           emptyTagKeysLabel={$t('admin.data.filterPresets.tagKeysEmpty')}
           disabled={$filterPresetSaving || $filterPresetDeleting}
-          on:change={handlePresetLayersChange}
+          onchange={handlePresetLayersChange}
         />
       </div>
 

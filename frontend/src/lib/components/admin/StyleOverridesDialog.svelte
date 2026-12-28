@@ -4,21 +4,23 @@
   import { formatUiDate } from '$lib/utils/edit-ui';
   import { t } from '$lib/i18n/index';
 
-  export let editorDialogOpen = false;
-  export let editorStyleKey = '';
-  export let editorStyleLabel = '';
-  export let editorStyleRule = null;
-  export let editorStyleOverrides = [];
-  export let editorModeLabel = '';
-  export let editor = null;
-  export let status = '';
-  export let saving = false;
-  export let deletingId = null;
-  export let onResetEditor = () => {};
-  export let onUpdateEditor = () => {};
-  export let onSave = () => {};
-  export let onOpenEditEditor = () => {};
-  export let onDeleteOverride = () => {};
+  let {
+    editorDialogOpen = $bindable(false),
+    editorStyleKey = '',
+    editorStyleLabel = '',
+    editorStyleRule = null,
+    editorStyleOverrides = [],
+    editorModeLabel = '',
+    editor = null,
+    status = '',
+    saving = false,
+    deletingId = null,
+    onResetEditor = () => {},
+    onUpdateEditor = () => {},
+    onSave = () => {},
+    onOpenEditEditor = () => {},
+    onDeleteOverride = () => {}
+  } = $props();
 </script>
 
 <DialogRoot bind:open={editorDialogOpen}>

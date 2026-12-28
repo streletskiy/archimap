@@ -2,11 +2,13 @@
   import { t } from '$lib/i18n/index';
   import { UiButton, UiTable, UiTableBody, UiTableCell, UiTableHead, UiTableHeader, UiTableRow } from '$lib/components/base';
 
-  export let defaultRules = [];
-  export let overridesByStyleKey = {};
-  export let saving = false;
-  export let deletingId = null;
-  export let onOpenStyleEditor = () => {};
+  let {
+    defaultRules = [],
+    overridesByStyleKey = {},
+    saving = false,
+    deletingId = null,
+    onOpenStyleEditor = () => {}
+  } = $props();
 </script>
 
 <section class="style-defaults-card rounded-2xl p-4 min-w-0">
@@ -17,9 +19,9 @@
 
   <div class="mt-4 space-y-3 lg:hidden">
     {#each defaultRules as item (`style-mobile-${item.value}`)}
-      {@const styleOverrides = overridesByStyleKey[item.value] || []}
-      {@const previewOverrides = styleOverrides.slice(0, 3)}
-      {@const hiddenOverrideCount = styleOverrides.length > 3 ? (styleOverrides.length - 3) : 0}
+      {const styleOverrides = $derived(overridesByStyleKey[item.value] || [])}
+      {const previewOverrides = $derived(styleOverrides.slice(0, 3))}
+      {const hiddenOverrideCount = $derived(styleOverrides.length > 3 ? (styleOverrides.length - 3) : 0)}
       <article class="style-style-card rounded-2xl p-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
@@ -92,9 +94,9 @@
         </UiTableHeader>
         <UiTableBody>
           {#each defaultRules as item (`style-default-${item.value}`)}
-            {@const styleOverrides = overridesByStyleKey[item.value] || []}
-            {@const previewOverrides = styleOverrides.slice(0, 3)}
-            {@const hiddenOverrideCount = styleOverrides.length > 3 ? (styleOverrides.length - 3) : 0}
+            {const styleOverrides = $derived(overridesByStyleKey[item.value] || [])}
+            {const previewOverrides = $derived(styleOverrides.slice(0, 3))}
+            {const hiddenOverrideCount = $derived(styleOverrides.length > 3 ? (styleOverrides.length - 3) : 0)}
             <UiTableRow className="align-top">
               <UiTableCell className="font-medium ui-text-strong">{item.label}</UiTableCell>
               <UiTableCell className="align-top">

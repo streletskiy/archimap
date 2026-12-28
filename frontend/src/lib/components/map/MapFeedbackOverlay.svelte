@@ -2,16 +2,18 @@
   import { Loader2 } from '@lucide/svelte';
   import { UiCard } from '$lib/components/base';
 
-  export let filterStatusCode = 'idle';
-  export let filterStatusOverlayText = '';
-  export let filterErrorMessage = '';
-  export let filterApplyVisible = false;
-  export let filterApplyLabel = '';
-  export let filterApplyProgress = 0;
-  export let styleTransitionOverlaySrc = null;
-  export let styleTransitionOverlayVisible = false;
+  let {
+    filterStatusCode = 'idle',
+    filterStatusOverlayText = '',
+    filterErrorMessage = '',
+    filterApplyVisible = false,
+    filterApplyLabel = '',
+    filterApplyProgress = 0,
+    styleTransitionOverlaySrc = null,
+    styleTransitionOverlayVisible = false
+  } = $props();
 
-  $: normalizedFilterApplyProgress = Math.max(0, Math.min(100, Math.round(Number(filterApplyProgress) || 0)));
+  let normalizedFilterApplyProgress = $derived(Math.max(0, Math.min(100, Math.round(Number(filterApplyProgress) || 0))));
 </script>
 
 {#if filterApplyVisible}
@@ -52,8 +54,7 @@
 
 {#if styleTransitionOverlaySrc}
   <img
-    class:visible={styleTransitionOverlayVisible}
-    class="map-style-transition-overlay"
+    class={['map-style-transition-overlay', { visible: styleTransitionOverlayVisible }]}
     src={styleTransitionOverlaySrc}
     alt=""
     aria-hidden="true"

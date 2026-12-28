@@ -1,6 +1,6 @@
 <script>
   import { browser } from '$app/env';
-  import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { UiBadge, UiButton, UiInput, UiScrollArea } from '$lib/components/base';
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
   import SearchIcon from '$lib/components/icons/SearchIcon.svelte';
@@ -15,22 +15,27 @@
   import { locale, t } from '$lib/i18n/index';
   import { toHumanArchitectureStyle } from '$lib/utils/architecture-style';
 
-  const dispatch = createEventDispatcher();
+  let { onSelectResult = undefined } = $props();
   const DESKTOP_INTERACTIVE_MEDIA_QUERY = '(min-width: 768px)';
   const SEARCH_VISIBLE_PRIORITY_LIMIT = 120;
   const SEARCH_RENDER_LIMIT = 200;
 
   let debounceTimer = null;
-  let searchInputEl = null;
-  let hadOpenState;
-  let isDesktopInteractive = false;
+  let searchInputEl = $state(null);
+  let hadOpenState = $state();
+  let isDesktopInteractive = $state(false);
   let removeDesktopMediaListener = null;
-  let displayedResults;
-  let visibleResultsTotal;
-  let queryIsActive;
-  let searchStatusVisible;
-  let showVisibleMapStatus;
-  let visibleListLimited;
+  let displayedResults = $derived(buildDisplayedResults($searchMapState.items, $searchState.items));
+  let visibleResultsTotal = $derived(Math.max(0, Number($searchMapState.total || 0)));
+  let queryIsActive = $derived(Boolean($searchState.mapActive) && String($searchState.query || '').trim().length >= 2);
+  let searchStatusVisible = $derived(String($searchState.query || '').trim().length < 2
+    || Boolean($searchState.mapActive)
+    || Boolean($searchState.loading)
+    || Boolean($searchState.loadingMore)
+    || Boolean($searchState.error)
+    || ($searchState.items?.length || 0) > 0);
+  let showVisibleMapStatus = $derived(queryIsActive && ($searchMapState.loading || visibleResultsTotal > 0 || $searchMapState.truncated));
+  let visibleListLimited = $derived(Boolean($searchMapState.truncated || visibleResultsTotal > SEARCH_VISIBLE_PRIORITY_LIMIT));
 
   function onDialogKeydown(event) {
     if (event.key === 'Escape') {
@@ -63,7 +68,7 @@
   }
 
   function selectResult(item) {
-    dispatch('selectResult', item);
+    onSelectResult?.(item);
   }
 
   function getItemKey(item) {
@@ -143,25 +148,14 @@
     removeDesktopMediaListener = null;
   });
 
-  $: if ($searchState.modalOpen && !hadOpenState) {
-    hadOpenState = true;
-    tick().then(() => searchInputEl?.focus());
-  } else if (!$searchState.modalOpen && hadOpenState) {
-    hadOpenState = false;
-  }
-  $: void hadOpenState;
-
-  $: displayedResults = buildDisplayedResults($searchMapState.items, $searchState.items);
-  $: visibleResultsTotal = Math.max(0, Number($searchMapState.total || 0));
-  $: queryIsActive = Boolean($searchState.mapActive) && String($searchState.query || '').trim().length >= 2;
-  $: searchStatusVisible = String($searchState.query || '').trim().length < 2
-    || Boolean($searchState.mapActive)
-    || Boolean($searchState.loading)
-    || Boolean($searchState.loadingMore)
-    || Boolean($searchState.error)
-    || ($searchState.items?.length || 0) > 0;
-  $: visibleListLimited = Boolean($searchMapState.truncated || visibleResultsTotal > SEARCH_VISIBLE_PRIORITY_LIMIT);
-  $: showVisibleMapStatus = queryIsActive && ($searchMapState.loading || visibleResultsTotal > 0 || $searchMapState.truncated);
+  $effect.pre(() => {
+    if ($searchState.modalOpen && !hadOpenState) {
+      hadOpenState = true;
+      tick().then(() => searchInputEl?.focus());
+    } else if (!$searchState.modalOpen && hadOpenState) {
+      hadOpenState = false;
+    }
+  });
 </script>
 
 {#if $searchState.modalOpen}
@@ -172,7 +166,7 @@
         class="search-dismiss-layer"
         tabindex="-1"
         aria-label={$t('common.close')}
-        on:click={closeSearchModal}
+        onclick={closeSearchModal}
       ></button>
     {/if}
 
@@ -182,7 +176,7 @@
       tabindex="-1"
       aria-modal={isDesktopInteractive ? 'false' : 'true'}
       aria-label={$t('search.modalAriaLabel')}
-      on:keydown={onDialogKeydown}
+      onkeydown={onDialogKeydown}
     >
       <div class="search-handle" aria-hidden="true"></div>
 
@@ -203,7 +197,7 @@
         </UiButton>
       </header>
 
-      <form class="search-form" on:submit={onSearchSubmit}>
+      <form class="search-form" onsubmit={onSearchSubmit}>
         <div class="search-field-shell">
           <SearchIcon width="16" height="16" />
           <UiInput
@@ -252,7 +246,7 @@
           <div class="search-empty">{$t('search.notFound')}</div>
         {:else}
           {#each displayedResults as entry (entry.key)}
-            <button type="button" class="search-item" on:click={() => selectResult(entry.item)}>
+            <button type="button" class="search-item" onclick={() => selectResult(entry.item)}>
               <div class="search-item-head">
                 <div>
                   <div class="search-item-title">{entry.item.name || $t('search.untitled')}</div>

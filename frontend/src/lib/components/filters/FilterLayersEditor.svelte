@@ -1,5 +1,4 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
 
   import { UiButton, UiColorPicker, UiInput, UiSelect } from '$lib/components/base';
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
@@ -20,50 +19,25 @@
     getNextBuildingFilterLayerColor
   } from '$lib/stores/filters';
 
-  export let layers = [];
-  export let filterTagKeys = [];
-  export let filterTagKeysLoading = false;
-  export let filterTagKeysLoadError = '';
-  export let selectContentClassName = '';
-  export let colorPickerContentClassName = '';
-  export let addLayerButtonLabel = '';
-  export let addLayerButtonTestId = '';
-  export let loadingTagKeysLabel = '';
-  export let emptyTagKeysLabel = '';
-  export let disabled = false;
+  let {
+    onchange = undefined,
+    layers = [],
+    filterTagKeys = [],
+    filterTagKeysLoading = false,
+    filterTagKeysLoadError = '',
+    selectContentClassName = '',
+    colorPickerContentClassName = '',
+    addLayerButtonLabel = '',
+    addLayerButtonTestId = '',
+    loadingTagKeysLabel = '',
+    emptyTagKeysLabel = '',
+    disabled = false
+  } = $props();
 
-  const dispatch = createEventDispatcher();
   const VALUELESS_FILTER_OPS = new Set(['exists', 'not_exists']);
   const NUMERIC_FILTER_OPS = new Set(['greater_than', 'greater_or_equals', 'less_than', 'less_or_equals']);
 
   let dragLayerId = '';
-
-  $: filterModeItems = [
-    { value: 'and', label: $t('header.filterLayerMode.and') },
-    { value: 'or', label: $t('header.filterLayerMode.or') },
-    { value: 'layer', label: $t('header.filterLayerMode.layer') }
-  ];
-  $: filterOpItems = [
-    { value: 'contains', label: $t('header.op.contains') },
-    { value: 'equals', label: $t('header.op.equals') },
-    { value: 'not_equals', label: $t('header.op.not_equals') },
-    { value: 'starts_with', label: $t('header.op.starts_with') },
-    { value: 'greater_than', label: $t('header.op.greater_than') },
-    { value: 'greater_or_equals', label: $t('header.op.greater_or_equals') },
-    { value: 'less_than', label: $t('header.op.less_than') },
-    { value: 'less_or_equals', label: $t('header.op.less_or_equals') },
-    { value: 'exists', label: $t('header.op.exists') },
-    { value: 'not_exists', label: $t('header.op.not_exists') }
-  ];
-  $: normalizedLayers = reindexDraftLayers(layers);
-  $: filterTagItems = sortFilterTagKeys([
-    ...Object.keys(FILTER_TAG_LABEL_KEYS),
-    ...(Array.isArray(filterTagKeys) ? filterTagKeys : []),
-    ...collectDraftRuleKeys(normalizedLayers)
-  ]).map((key) => ({
-    value: key,
-    label: getFilterTagOptionLabel(key)
-  }));
 
   const filterLayerColorSwatches = [
     FILTER_LAYER_BASE_COLOR,
@@ -71,9 +45,7 @@
   ].filter((color, index, colors) => colors.indexOf(color) === index);
 
   function emitLayers(nextLayers) {
-    dispatch('change', {
-      layers: reindexDraftLayers(nextLayers)
-    });
+    onchange?.({ detail: { layers: reindexDraftLayers(nextLayers) } });
   }
 
   function reindexDraftLayers(value) {
@@ -235,6 +207,32 @@
         return aLabel.localeCompare(bLabel, 'ru');
       });
   }
+  let filterModeItems = $derived([
+    { value: 'and', label: $t('header.filterLayerMode.and') },
+    { value: 'or', label: $t('header.filterLayerMode.or') },
+    { value: 'layer', label: $t('header.filterLayerMode.layer') }
+  ]);
+  let filterOpItems = $derived([
+    { value: 'contains', label: $t('header.op.contains') },
+    { value: 'equals', label: $t('header.op.equals') },
+    { value: 'not_equals', label: $t('header.op.not_equals') },
+    { value: 'starts_with', label: $t('header.op.starts_with') },
+    { value: 'greater_than', label: $t('header.op.greater_than') },
+    { value: 'greater_or_equals', label: $t('header.op.greater_or_equals') },
+    { value: 'less_than', label: $t('header.op.less_than') },
+    { value: 'less_or_equals', label: $t('header.op.less_or_equals') },
+    { value: 'exists', label: $t('header.op.exists') },
+    { value: 'not_exists', label: $t('header.op.not_exists') }
+  ]);
+  let normalizedLayers = $derived(reindexDraftLayers(layers));
+  let filterTagItems = $derived(sortFilterTagKeys([
+    ...Object.keys(FILTER_TAG_LABEL_KEYS),
+    ...(Array.isArray(filterTagKeys) ? filterTagKeys : []),
+    ...collectDraftRuleKeys(normalizedLayers)
+  ]).map((key) => ({
+    value: key,
+    label: getFilterTagOptionLabel(key)
+  })));
 </script>
 
 <div class="rows" role="list">
@@ -250,10 +248,10 @@
         style:--layer-color={layer.color}
         role="listitem"
         draggable={!disabled}
-        on:dragstart={(event) => handleDragStart(event, layer.id)}
-        on:dragover={handleDragOver}
-        on:drop={(event) => handleDrop(event, layer.id)}
-        on:dragend={handleDragEnd}
+        ondragstart={(event) => handleDragStart(event, layer.id)}
+        ondragover={handleDragOver}
+        ondrop={(event) => handleDrop(event, layer.id)}
+        ondragend={handleDragEnd}
       >
         <div class="layer-accent"></div>
         <div class="layer-body">

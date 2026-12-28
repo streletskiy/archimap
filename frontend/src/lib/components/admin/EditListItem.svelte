@@ -12,22 +12,24 @@
   import { UiCheckbox, UiTableCell, UiTableRow } from '$lib/components/base';
   import { EditsIdentityCell } from '$lib/components/edits';
 
-  export let edit = null;
-  export let archived = false;
-  export let onOpen = () => {};
-  export let onToggleSelection = () => {};
-  export let selected = false;
-  export let selectable = false;
-  export let selectionBusy = false;
-  export let showSelection = false;
+  let {
+    edit = null,
+    archived = false,
+    onOpen = () => {},
+    onToggleSelection = () => {},
+    selected = false,
+    selectable = false,
+    selectionBusy = false,
+    showSelection = false
+  } = $props();
 
-  let overpassBacked;
+  let overpassBacked = $derived(isOverpassBackedEdit(edit));
 
-  $: statusMeta = getDisplayEditStatusMeta(edit, translateNow, 'admin.edits');
-  $: counters = getChangeCounters(edit?.changes);
-  $: syncMeta = getSyncBadgeMeta(edit?.syncStatus, translateNow, 'admin.edits');
-  $: overpassBacked = isOverpassBackedEdit(edit);
-  $: showIssueBadges = Boolean(edit?.orphaned || (!edit?.osmPresent && !edit?.orphaned) || edit?.sourceOsmChanged);
+  let statusMeta = $derived(getDisplayEditStatusMeta(edit, translateNow, 'admin.edits'));
+  let counters = $derived(getChangeCounters(edit?.changes));
+  let syncMeta = $derived(getSyncBadgeMeta(edit?.syncStatus, translateNow, 'admin.edits'));
+
+  let showIssueBadges = $derived(Boolean(edit?.orphaned || (!edit?.osmPresent && !edit?.orphaned) || edit?.sourceOsmChanged));
 </script>
 
 {#if archived}
@@ -84,26 +86,28 @@
         address={getEditAddress(edit)}
         showBadgesRow={showIssueBadges}
       >
-        <svelte:fragment slot="badges">
-          {#if edit.orphaned}
-            <span class="rounded-md ui-surface-danger px-2 py-1 text-[11px] font-semibold ui-text-danger">
-              {$t('admin.edits.orphaned')}
-            </span>
-          {:else if overpassBacked}
-            <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">
-              {$t('admin.edits.overpassSource')}
-            </span>
-          {:else if !edit.osmPresent && !edit.orphaned}
-            <span class="rounded-md ui-surface-warning px-2 py-1 text-[11px] font-semibold ui-text-warning">
-              {$t('admin.edits.missingTarget')}
-            </span>
-          {/if}
-          {#if edit.sourceOsmChanged}
-            <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">
-              {$t('admin.edits.osmChanged')}
-            </span>
-          {/if}
-        </svelte:fragment>
+        {#snippet badges()}
+
+            {#if edit.orphaned}
+              <span class="rounded-md ui-surface-danger px-2 py-1 text-[11px] font-semibold ui-text-danger">
+                {$t('admin.edits.orphaned')}
+              </span>
+            {:else if overpassBacked}
+              <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">
+                {$t('admin.edits.overpassSource')}
+              </span>
+            {:else if !edit.osmPresent && !edit.orphaned}
+              <span class="rounded-md ui-surface-warning px-2 py-1 text-[11px] font-semibold ui-text-warning">
+                {$t('admin.edits.missingTarget')}
+              </span>
+            {/if}
+            {#if edit.sourceOsmChanged}
+              <span class="rounded-md ui-surface-info px-2 py-1 text-[11px] font-semibold ui-text-info">
+                {$t('admin.edits.osmChanged')}
+              </span>
+            {/if}
+
+              {/snippet}
       </EditsIdentityCell>
     </UiTableCell>
     <UiTableCell>{edit.updatedBy || '-'}</UiTableCell>

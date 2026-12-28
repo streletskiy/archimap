@@ -1,6 +1,6 @@
 <script>
   import { beforeNavigate } from '$app/navigation';
-  import { createEventDispatcher, onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import UiButton from '$lib/components/base/UiButton.svelte';
   import { get } from 'svelte/store';
   import { CUSTOM_MAP_ATTRIBUTION } from '$lib/constants/map';
@@ -126,49 +126,55 @@
 
   const FILTER_APPLY_PROGRESS_TICK_MS = 120;
 
-  const dispatch = createEventDispatcher();
+  let { onBuildingClick = undefined } = $props();
 
-  let container;
-  let map = null;
+  let container = $state();
+  let map = $state.raw(null);
   let maplibregl = null;
   let protocol = null;
   let themeObserver = null;
-  let lastSelectedKey;
-  let lastSearchFitSeq;
-  let searchFitSeqInitialized = false;
-  let lastMapFocusRequestId;
+  let lastSelectedKey = $state();
+  let lastSearchFitSeq = $state();
+  let searchFitSeqInitialized = $state(false);
+  let lastMapFocusRequestId = $state();
   let currentMapStyleSignature = '';
   let runtimeConfig = null;
-  let styleTransitionOverlaySrc = null;
-  let styleTransitionOverlayVisible = false;
+  let styleTransitionOverlaySrc = $state(null);
+  let styleTransitionOverlayVisible = $state(false);
   let styleTransitionTimer = null;
   let mapStyleRequestSeq = 0;
   let stopBuildingFilterLayers = null;
-  let currentBuildingFilterLayers = [];
-  let filterStatusOverlayText;
-  let filterApplyClock = Date.now();
-  let filterApplyClockTimer = null;
-  let currentMapZoom = Number.NaN;
-  let overpassLayerVisible = false;
-  let overpassViewportCovered = true;
+  let currentBuildingFilterLayers = $state.raw([]);
+  let filterStatusOverlayText = $derived(getFilterStatusOverlayText($filterState.statusCode, currentMapZoom));
+  let filterApplyClock = $state(Date.now());
+  let filterApplyClockTimer = $state(null);
+  const currentMapZoom = $derived(Number($mapZoom ?? map?.getZoom?.() ?? Number.NaN));
+  let overpassLayerVisible = $state(false);
+  let overpassViewportCovered = $state(true);
   let overpassViewportPrimeTimer = null;
-  let overpassFallbackVisible;
-  let overpassHasCachedData = false;
-  let lastOverpassDataVersion;
-  let lastOverpassLoading;
-  let cameraStoreSyncEnabled = false;
-  let effectiveBuildingPartsVisible = false;
+  let overpassFallbackVisible = $derived(Boolean(
+    !overpassViewportCovered
+      && (
+        $overpassBuildingsState.promptVisible
+        || $overpassBuildingsState.loading
+        || Boolean($overpassBuildingsState.error)
+        || overpassHasCachedData
+      )
+  ));
+  let overpassHasCachedData = $state(false);
+  let lastOverpassDataVersion = $state();
+  let lastOverpassLoading = $state();
+  let cameraStoreSyncEnabled = $state(false);
+  const effectiveBuildingPartsVisible = $derived(getEffectiveBuildingPartsVisibility({
+    buildingPartsVisible: $mapBuildingPartsVisible,
+    buildings3dEnabled: $mapBuildings3dEnabled
+  }));
   let initialFilterReplayEnabled = false;
   let initialFilterReplayQueued = false;
   let initialFilterReplayRetryTimer = null;
-  let mapLoadFailed = false;
-  let mapLoadPending = false;
-  let retryMap = () => {};
-
-  $: effectiveBuildingPartsVisible = getEffectiveBuildingPartsVisibility({
-    buildingPartsVisible: $mapBuildingPartsVisible,
-    buildings3dEnabled: $mapBuildings3dEnabled
-  });
+  let mapLoadFailed = $state(false);
+  let mapLoadPending = $state(false);
+  let retryMap = $state(() => {});
 
   beforeNavigate((navigation) => {
     if (typeof window === 'undefined') return;
@@ -218,61 +224,6 @@
     if (code === 'invalid') return $t('mapPage.filterStatus.invalid') || $t('header.filterStatus.invalid');
     return '';
   }
-
-  $: currentMapZoom = Number($mapZoom ?? map?.getZoom?.() ?? Number.NaN);
-  $: filterStatusOverlayText = getFilterStatusOverlayText($filterState.statusCode, currentMapZoom);
-  $: {
-    const nextFilterApplyOverlayState = getFilterApplyOverlayState($filterState, $buildingFilterRuntime, filterApplyClock, currentMapZoom);
-    const nextFilterApplyVisible = Boolean(nextFilterApplyOverlayState.visible);
-    if (typeof window !== 'undefined') {
-      if (nextFilterApplyVisible && !filterApplyClockTimer) {
-        filterApplyClockTimer = window.setInterval(() => {
-          filterApplyClock = Date.now();
-        }, FILTER_APPLY_PROGRESS_TICK_MS);
-      } else if (!nextFilterApplyVisible && filterApplyClockTimer) {
-        clearInterval(filterApplyClockTimer);
-        filterApplyClockTimer = null;
-      }
-    }
-  }
-  $: if (map) {
-    const nextOverpassDataVersion = Number($overpassBuildingsState.dataVersion || 0);
-    const nextOverpassLoading = Boolean($overpassBuildingsState.loading);
-    overpassHasCachedData = Boolean(
-      Number($overpassBuildingsState.lastSyncedAt || 0) > 0
-        || Number($overpassBuildingsState.featureCount || 0) > 0
-        || Number($overpassBuildingsState.tileCount || 0) > 0
-    );
-    $mapBuildings3dEnabled;
-    $mapBuildingPartsVisible;
-    currentBuildingFilterLayers;
-    overpassLayerVisible;
-    syncOverpassMapLayers();
-    recordOverpassDebugState();
-    if (
-      currentBuildingFilterLayers.length > 0
-      && (
-        (Number.isFinite(lastOverpassDataVersion) && nextOverpassDataVersion !== lastOverpassDataVersion && !nextOverpassLoading)
-        || (lastOverpassLoading && !nextOverpassLoading)
-      )
-    ) {
-      filterPipeline.scheduleFilterRefresh(currentBuildingFilterLayers, { reason: 'data' });
-    }
-    lastOverpassDataVersion = nextOverpassDataVersion;
-    lastOverpassLoading = nextOverpassLoading;
-    void lastOverpassDataVersion;
-    void lastOverpassLoading;
-  }
-
-  $: overpassFallbackVisible = Boolean(
-    !overpassViewportCovered
-      && (
-        $overpassBuildingsState.promptVisible
-        || $overpassBuildingsState.loading
-        || Boolean($overpassBuildingsState.error)
-        || overpassHasCachedData
-      )
-  );
 
   function isSelectionDebugEnabled() {
     const fromRuntimeConfig = Boolean(runtimeConfig?.mapSelection?.debug);
@@ -361,11 +312,6 @@
   });
   const filterState = filterPipeline.state;
 
-  $: if (map && cameraStoreSyncEnabled) {
-    $buildingDataRevision;
-    filterPipeline.scheduleFilterRefresh(currentBuildingFilterLayers, { reason: 'data' });
-  }
-
   function shouldPrimeLowZoomInitialFilterReplay() {
     if (!map || !Array.isArray(currentBuildingFilterLayers) || currentBuildingFilterLayers.length === 0) return false;
     if (typeof map.loaded === 'function' && !map.loaded()) return false;
@@ -396,7 +342,7 @@
     getBuildingPartsVisible: () => effectiveBuildingPartsVisible,
     recordDebugSetFilter,
     debugSelectionLog,
-    dispatchBuildingClick: (payload) => dispatch('buildingClick', payload)
+    dispatchBuildingClick: (payload) => onBuildingClick?.(payload)
   });
 
   const handleBuildingClick = (event) => selectionController.handleMapBuildingClick(event);
@@ -767,85 +713,6 @@
     }
   }
 
-  $: {
-    const currentSelection = Array.isArray($selectedBuildings) && $selectedBuildings.length > 0
-      ? $selectedBuildings
-      : ($selectedBuilding?.osmType && $selectedBuilding?.osmId ? [$selectedBuilding] : []);
-    if (!map) {
-      void lastSelectedKey;
-    } else if (currentSelection.length === 0) {
-      lastSelectedKey = null;
-      selectionController.clearSelectedFeature();
-      void lastSelectedKey;
-    } else {
-      const key = getSelectionSignature(currentSelection);
-      if (key !== lastSelectedKey) {
-        lastSelectedKey = key;
-        selectionController.applySelectionFromStore(currentSelection);
-      }
-      void lastSelectedKey;
-    }
-  }
-
-  $: if (map) {
-    updateSearchMarkers($searchMapState.items);
-  }
-
-  $: if (map) {
-    if (!searchFitSeqInitialized) {
-      searchFitSeqInitialized = true;
-      lastSearchFitSeq = $searchState.fitSeq;
-      if (lastSearchFitSeq) {
-        fitMapToSearchResults($searchState.items);
-      }
-    } else if ($searchState.fitSeq !== lastSearchFitSeq) {
-      lastSearchFitSeq = $searchState.fitSeq;
-      fitMapToSearchResults($searchState.items);
-    }
-    void searchFitSeqInitialized;
-    void lastSearchFitSeq;
-  }
-
-  $: if (map && $mapFocusRequest && $mapFocusRequest.id !== lastMapFocusRequestId) {
-    lastMapFocusRequestId = $mapFocusRequest.id;
-    const nextZoom = normalizeOptionalMapZoom($mapFocusRequest.zoom) ?? map.getZoom();
-    const nextCamera = {
-      center: [Number($mapFocusRequest.lon), Number($mapFocusRequest.lat)],
-      offset: [Number($mapFocusRequest.offsetX || 0), Number($mapFocusRequest.offsetY || 0)],
-      zoom: nextZoom,
-      duration: Number($mapFocusRequest.duration || 420),
-      essential: true
-    };
-    if (Number.isFinite(Number($mapFocusRequest.pitch))) {
-      nextCamera.pitch = Number($mapFocusRequest.pitch);
-    }
-    if (Number.isFinite(Number($mapFocusRequest.bearing))) {
-      nextCamera.bearing = Number($mapFocusRequest.bearing);
-    }
-    map.easeTo(nextCamera);
-    void lastMapFocusRequestId;
-  }
-
-  $: if (map) {
-    applyLabelLayerVisibility($mapLabelsVisible);
-  }
-
-  $: if (map) {
-    applyBuildings3dCamera(Boolean($mapBuildings3dEnabled), { animate: true });
-  }
-
-  $: if (map) {
-    const buildingPartsVisible = effectiveBuildingPartsVisible;
-    const buildings3dEnabled = $mapBuildings3dEnabled;
-    const forceHighlightVisible = Array.isArray($buildingFilterLayers) && $buildingFilterLayers.length > 0;
-    applyBuildingPartsLayerVisibility(buildingPartsVisible, {
-      buildings3dEnabled,
-      forceHighlightVisible
-    });
-    filterPipeline.reapplyFilteredHighlight();
-    scheduleInitialFilterReplay();
-  }
-
   onMount(() => {
     let mountAlive = true;
     async function initMap() {
@@ -1046,6 +913,138 @@
     if (protocol) {
       protocol?.destroy?.();
       protocol = null;
+    }
+  });
+
+  $effect.pre(() => {
+    const nextFilterApplyOverlayState = getFilterApplyOverlayState($filterState, $buildingFilterRuntime, filterApplyClock, currentMapZoom);
+    const nextFilterApplyVisible = Boolean(nextFilterApplyOverlayState.visible);
+    if (typeof window !== 'undefined') {
+      if (nextFilterApplyVisible && !filterApplyClockTimer) {
+        filterApplyClockTimer = window.setInterval(() => {
+          filterApplyClock = Date.now();
+        }, FILTER_APPLY_PROGRESS_TICK_MS);
+      } else if (!nextFilterApplyVisible && filterApplyClockTimer) {
+        clearInterval(filterApplyClockTimer);
+        filterApplyClockTimer = null;
+      }
+    }
+  });
+  $effect.pre(() => {
+    if (map) {
+      const nextOverpassDataVersion = Number($overpassBuildingsState.dataVersion || 0);
+      const nextOverpassLoading = Boolean($overpassBuildingsState.loading);
+      overpassHasCachedData = Boolean(
+        Number($overpassBuildingsState.lastSyncedAt || 0) > 0
+          || Number($overpassBuildingsState.featureCount || 0) > 0
+          || Number($overpassBuildingsState.tileCount || 0) > 0
+      );
+      $mapBuildings3dEnabled;
+      $mapBuildingPartsVisible;
+      currentBuildingFilterLayers;
+      overpassLayerVisible;
+      syncOverpassMapLayers();
+      recordOverpassDebugState();
+      if (
+        currentBuildingFilterLayers.length > 0
+        && (
+          (Number.isFinite(lastOverpassDataVersion) && nextOverpassDataVersion !== lastOverpassDataVersion && !nextOverpassLoading)
+          || (lastOverpassLoading && !nextOverpassLoading)
+        )
+      ) {
+        filterPipeline.scheduleFilterRefresh(currentBuildingFilterLayers, { reason: 'data' });
+      }
+      lastOverpassDataVersion = nextOverpassDataVersion;
+      lastOverpassLoading = nextOverpassLoading;
+
+    }
+  });
+
+  $effect.pre(() => {
+    if (map && cameraStoreSyncEnabled) {
+      $buildingDataRevision;
+      filterPipeline.scheduleFilterRefresh(currentBuildingFilterLayers, { reason: 'data' });
+    }
+  });
+  $effect.pre(() => {
+    const currentSelection = Array.isArray($selectedBuildings) && $selectedBuildings.length > 0
+      ? $selectedBuildings
+      : ($selectedBuilding?.osmType && $selectedBuilding?.osmId ? [$selectedBuilding] : []);
+
+    if (!map) return;
+    if (currentSelection.length === 0) {
+      lastSelectedKey = null;
+      selectionController.clearSelectedFeature();
+
+    } else {
+      const key = getSelectionSignature(currentSelection);
+      if (key !== lastSelectedKey) {
+        lastSelectedKey = key;
+        selectionController.applySelectionFromStore(currentSelection);
+      }
+    }
+  });
+  $effect.pre(() => {
+    if (map) {
+      updateSearchMarkers($searchMapState.items);
+    }
+  });
+  $effect.pre(() => {
+    if (map) {
+      if (!searchFitSeqInitialized) {
+        searchFitSeqInitialized = true;
+        lastSearchFitSeq = $searchState.fitSeq;
+        if (lastSearchFitSeq) {
+          fitMapToSearchResults($searchState.items);
+        }
+      } else if ($searchState.fitSeq !== lastSearchFitSeq) {
+        lastSearchFitSeq = $searchState.fitSeq;
+        fitMapToSearchResults($searchState.items);
+      }
+
+    }
+  });
+  $effect.pre(() => {
+    if (map && $mapFocusRequest && $mapFocusRequest.id !== lastMapFocusRequestId) {
+      lastMapFocusRequestId = $mapFocusRequest.id;
+      const nextZoom = normalizeOptionalMapZoom($mapFocusRequest.zoom) ?? map.getZoom();
+      const nextCamera = {
+        center: [Number($mapFocusRequest.lon), Number($mapFocusRequest.lat)],
+        offset: [Number($mapFocusRequest.offsetX || 0), Number($mapFocusRequest.offsetY || 0)],
+        zoom: nextZoom,
+        duration: Number($mapFocusRequest.duration || 420),
+        essential: true
+      };
+      if (Number.isFinite(Number($mapFocusRequest.pitch))) {
+        nextCamera.pitch = Number($mapFocusRequest.pitch);
+      }
+      if (Number.isFinite(Number($mapFocusRequest.bearing))) {
+        nextCamera.bearing = Number($mapFocusRequest.bearing);
+      }
+      map.easeTo(nextCamera);
+    }
+  });
+  $effect.pre(() => {
+    if (map) {
+      applyLabelLayerVisibility($mapLabelsVisible);
+    }
+  });
+  $effect.pre(() => {
+    if (map) {
+      applyBuildings3dCamera(Boolean($mapBuildings3dEnabled), { animate: true });
+    }
+  });
+  $effect.pre(() => {
+    if (map) {
+      const buildingPartsVisible = effectiveBuildingPartsVisible;
+      const buildings3dEnabled = $mapBuildings3dEnabled;
+      const forceHighlightVisible = Array.isArray($buildingFilterLayers) && $buildingFilterLayers.length > 0;
+      applyBuildingPartsLayerVisibility(buildingPartsVisible, {
+        buildings3dEnabled,
+        forceHighlightVisible
+      });
+      filterPipeline.reapplyFilteredHighlight();
+      scheduleInitialFilterReplay();
     }
   });
 </script>

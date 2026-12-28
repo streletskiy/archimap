@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { onMount } from 'svelte';
 
   import {
     UiBadge,
@@ -20,53 +20,52 @@
   import SyncCandidateDetailPane from './SyncCandidateDetailPane.svelte';
   import SyncCandidateSkeletonRows from './SyncCandidateSkeletonRows.svelte';
 
-  export let isMasterAdmin = false;
+  let { isMasterAdmin = false } = $props();
 
   const OSM_SYNC_PAGE_SIZE = 20;
-  const dispatch = createEventDispatcher();
 
-  let settingsLoading = false;
-  let activeLoading = false;
-  let archivedLoading = false;
-  let loading;
-  let selectedCandidate = null;
-  let selectedCandidateDetail = null;
-  let selectedCandidateKeys = [];
-  let statusText = translateNow('admin.osm.loading');
-  let settingsStatus = '';
-  let saveBusy = false;
-  let connectBusy = false;
-  let syncBusy = false;
-  let repairBusy = false;
-  let repairPlan = '';
-  let repairStatus = '';
-  let detailBusy = false;
-  let settings = null;
-  let activeCandidates = [];
-  let archivedCandidates = [];
-  let syncableCandidates = [];
-  let selectedSyncCandidates = [];
-  let activePage = 1;
-  let activeTotal = 0;
-  let activePageCount = 0;
-  let activePageInfo = '';
-  let activeError = '';
+  let settingsLoading = $state(false);
+  let activeLoading = $state(false);
+  let archivedLoading = $state(false);
+  let loading = $derived(settingsLoading || activeLoading || archivedLoading || saveBusy || connectBusy || syncBusy || repairBusy);
+  let selectedCandidate = $state(null);
+  let selectedCandidateDetail = $state(null);
+  let selectedCandidateKeys = $state([]);
+  let statusText = $state(translateNow('admin.osm.loading'));
+  let settingsStatus = $state('');
+  let saveBusy = $state(false);
+  let connectBusy = $state(false);
+  let syncBusy = $state(false);
+  let repairBusy = $state(false);
+  let repairPlan = $state('');
+  let repairStatus = $state('');
+  let detailBusy = $state(false);
+  let settings = $state(null);
+  let activeCandidates = $state([]);
+  let archivedCandidates = $state([]);
+  const syncableCandidates = $derived(activeCandidates.filter((item) => canSyncCandidate(item)));
+  const selectedSyncCandidates = $derived(resolveSelectedSyncCandidates(activeCandidates, selectedCandidateKeys));
+  let activePage = $state(1);
+  let activeTotal = $state(0);
+  let activePageCount = $state(0);
+  let activePageInfo = $state('');
+  let activeError = $state('');
   let activeRequestToken = 0;
-  let archivedPage = 1;
-  let archivedTotal = 0;
-  let archivedPageCount = 0;
-  let archivedPageInfo = '';
-  let archivedError = '';
+  let archivedPage = $state(1);
+  let archivedTotal = $state(0);
+  let archivedPageCount = $state(0);
+  let archivedPageInfo = $state('');
+  let archivedError = $state('');
   let archivedRequestToken = 0;
 
-  let draft = {
+  let draft = $state({
     providerName: 'OpenStreetMap',
     authBaseUrl: 'https://www.openstreetmap.org',
     apiBaseUrl: 'https://api.openstreetmap.org',
     clientId: '',
     clientSecret: '',
     redirectUri: ''
-  };
+  });
 
   function message(error, fallback) {
     return String(error?.message || fallback);
@@ -442,11 +441,9 @@
     }
   }
 
-  $: loading = settingsLoading || activeLoading || archivedLoading || saveBusy || connectBusy || syncBusy || repairBusy;
-  $: syncableCandidates = activeCandidates.filter((item) => canSyncCandidate(item));
-  $: selectedSyncCandidates = resolveSelectedSyncCandidates(activeCandidates, selectedCandidateKeys);
-  $: pruneSelectedCandidates();
-  $: dispatch('summary', { total: activeTotal + archivedTotal, active: activeTotal, archived: archivedTotal });
+  $effect.pre(() => {
+    pruneSelectedCandidates();
+  });
 
   onMount(() => {
     void loadState();

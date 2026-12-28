@@ -6,17 +6,20 @@
 
   import EditLocationMap from './EditLocationMap.svelte';
 
-  export let open = false;
-  export let title = '';
-  export let closeLabel = '';
-  export let closeDisabled = false;
-  export let selectedFeature = null;
-  export let mapLoading = false;
-  export let mapLoadingText = '';
-  export let onClose = () => {};
+  let {
+    open = false,
+    title = '',
+    closeLabel = '',
+    closeDisabled = false,
+    selectedFeature = null,
+    mapLoading = false,
+    mapLoadingText = '',
+    onClose = () => {},
+    children
+  } = $props();
 
-  let modalEl = null;
-  let hadOpenState = false;
+  let modalEl = $state(null);
+  let hadOpenState = $state(false);
 
   function closeModal() {
     if (closeDisabled) return;
@@ -30,13 +33,14 @@
     }
   }
 
-  $: if (open && !hadOpenState) {
-    hadOpenState = true;
-    tick().then(() => modalEl?.focus());
-  } else if (!open && hadOpenState) {
-    hadOpenState = false;
-  }
-  $: void hadOpenState;
+  $effect.pre(() => {
+    if (open && !hadOpenState) {
+      hadOpenState = true;
+      tick().then(() => modalEl?.focus());
+    } else if (!open && hadOpenState) {
+      hadOpenState = false;
+    }
+  });
 </script>
 
 {#if open}
@@ -47,7 +51,7 @@
       tabindex="-1"
       aria-label={closeLabel}
       disabled={closeDisabled}
-      on:click={closeModal}
+      onclick={closeModal}
     ></button>
 
     <div
@@ -57,7 +61,7 @@
       aria-modal="true"
       aria-label={title}
       tabindex="-1"
-      on:keydown={onModalKeydown}
+      onkeydown={onModalKeydown}
     >
       <div class="edit-detail-map-shell">
         <EditLocationMap
@@ -85,7 +89,7 @@
       <div class="edit-detail-body">
         <UiScrollArea className="ui-scroll-surface h-full">
           <div class="edit-detail-body-content">
-            <slot />
+            {@render children?.()}
           </div>
         </UiScrollArea>
       </div>

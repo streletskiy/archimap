@@ -13,24 +13,26 @@
   import AdminDataForm from './AdminDataForm.svelte';
   import AdminDataHistorySection from './AdminDataHistorySection.svelte';
 
-  export let controller = null;
-  export let open = false;
-  export let regionDraft = null;
-  export let selectedRegion = null;
-  export let regionSaving = false;
-  export let regionDeleting = false;
-  export let regionSyncBusy = false;
-  export let regionSyncCancelBusy = false;
-  export let selectedDataRegionId = null;
-  export let regionRuns = [];
-  export let regionRunsLoading = false;
-  export let regionRunsStatus = '';
-  export let regionRunsPage = 1;
-  export let regionRunsPageCount = 0;
-  export let regionRunsTotal = 0;
-  export let dataStatus = '';
-  export let closeDisabled = false;
-  export let onClose = () => {};
+  let {
+    controller = null,
+    open = false,
+    regionDraft = null,
+    selectedRegion = null,
+    regionSaving = false,
+    regionDeleting = false,
+    regionSyncBusy = false,
+    regionSyncCancelBusy = false,
+    selectedDataRegionId = null,
+    regionRuns = [],
+    regionRunsLoading = false,
+    regionRunsStatus = '',
+    regionRunsPage = 1,
+    regionRunsPageCount = 0,
+    regionRunsTotal = 0,
+    dataStatus = '',
+    closeDisabled = false,
+    onClose = () => {}
+  } = $props();
 
   const REGION_FORM_ID = 'admin-data-region-form';
   const DESKTOP_REGION_RUNS_LIMIT = 20;
@@ -39,13 +41,13 @@
   const SYNC_PIPELINE_STAGES = REGION_SYNC_PIPELINE_STAGES;
   const SYNC_PIPELINE_STORAGE_PREFIX = 'archimap-admin-region-pipeline-v1:';
 
-  let modalEl = null;
-  let hadOpenState = false;
-  let seenStages;
+  let modalEl = $state(null);
+  let hadOpenState = $state(false);
+  let seenStages = $derived(activeRun ? resolveSeenStages(activeRun) : new Set());
   let scrollLockState = null;
-  let historyUsesExpandedMobileList = false;
+  let historyUsesExpandedMobileList = $state(false);
   let historyViewportMediaQuery = null;
-  let lastAppliedRegionRunsLimit = DESKTOP_REGION_RUNS_LIMIT;
+  let lastAppliedRegionRunsLimit = $state(DESKTOP_REGION_RUNS_LIMIT);
 
   function closeModal() {
     if (closeDisabled) return;
@@ -108,12 +110,12 @@
     return translated && translated !== key ? translated : code;
   }
 
-  $: modalTitle = getRegionTitle($regionDraft, selectedRegion);
-  $: modalMetaLine = getRegionMetaLine($regionDraft, selectedRegion);
-  $: modalAriaLabel = modalTitle;
-  $: selectedStatusMeta = controller.getRegionStatusMeta(selectedRegion?.lastSyncStatus, selectedRegion);
-  $: selectedUpdateMeta = controller.getRegionUpdateMeta(selectedRegion);
-  $: syncBlockedReason = $regionDraft.id ? controller.getRegionSyncBlockedReason(selectedRegion) : '';
+  let modalTitle = $derived(getRegionTitle($regionDraft, selectedRegion));
+  let modalMetaLine = $derived(getRegionMetaLine($regionDraft, selectedRegion));
+  let modalAriaLabel = $derived(modalTitle);
+  let selectedStatusMeta = $derived(controller.getRegionStatusMeta(selectedRegion?.lastSyncStatus, selectedRegion));
+  let selectedUpdateMeta = $derived(controller.getRegionUpdateMeta(selectedRegion));
+  let syncBlockedReason = $derived($regionDraft.id ? controller.getRegionSyncBlockedReason(selectedRegion) : '');
 
   function getPipelineStorage() {
     if (typeof window === 'undefined' || !window.sessionStorage) return null;
@@ -317,42 +319,45 @@
     return nextSeenStages;
   }
 
-  $: activeRun = findActiveRun(regionRuns);
-  $: activeStageLabel = activeRun ? formatStageLabel(activeRun.stage) : '';
-  $: activeStageProgress = activeRun && Number.isFinite(Number(activeRun.stageProgress))
+  let activeRun = $derived(findActiveRun(regionRuns));
+  let activeStageLabel = $derived(activeRun ? formatStageLabel(activeRun.stage) : '');
+  let activeStageProgress = $derived(activeRun && Number.isFinite(Number(activeRun.stageProgress))
     ? Math.max(0, Math.min(100, Math.round(Number(activeRun.stageProgress))))
-    : null;
-  $: activeStageDetail = activeRun?.stageDetail ? String(activeRun.stageDetail) : '';
-  $: seenStages = activeRun ? resolveSeenStages(activeRun) : new Set();
-  $: pipeline = computePipelineState(activeRun, seenStages || new Set());
-  $: activeStageDisplayProgress = activeStageProgress ?? pipeline.overallProgress;
-  $: syncIsActive = Boolean(selectedRegion) && ['queued', 'running'].includes(
-    String(selectedRegion?.lastSyncStatus || '').trim().toLowerCase()
-  );
-  $: visibleSyncError = !syncIsActive && selectedRegion?.lastSyncError
-    ? String(selectedRegion.lastSyncError)
-    : '';
-  $: cancelRequested = Boolean(activeRun?.cancelRequested) || String(activeRun?.stage || '').toLowerCase() === 'cancelling';
-  $: showRegionRunsPagination = !historyUsesExpandedMobileList;
+    : null);
+  let activeStageDetail = $derived(activeRun?.stageDetail ? String(activeRun.stageDetail) : '');
 
-  $: if (open && !hadOpenState) {
-    hadOpenState = true;
-    tick().then(() => modalEl?.focus());
-  } else if (!open && hadOpenState) {
-    hadOpenState = false;
-  }
-  $: if (open) {
-    lockBackgroundScroll();
-  } else {
-    unlockBackgroundScroll();
-  }
-  $: {
+  let pipeline = $derived(computePipelineState(activeRun, seenStages || new Set()));
+  let activeStageDisplayProgress = $derived(activeStageProgress ?? pipeline.overallProgress);
+  let syncIsActive = $derived(Boolean(selectedRegion) && ['queued', 'running'].includes(
+    String(selectedRegion?.lastSyncStatus || '').trim().toLowerCase()
+  ));
+  let visibleSyncError = $derived(!syncIsActive && selectedRegion?.lastSyncError
+    ? String(selectedRegion.lastSyncError)
+    : '');
+  let cancelRequested = $derived(Boolean(activeRun?.cancelRequested) || String(activeRun?.stage || '').toLowerCase() === 'cancelling');
+  let showRegionRunsPagination = $derived(!historyUsesExpandedMobileList);
+
+  $effect.pre(() => {
+    if (open && !hadOpenState) {
+      hadOpenState = true;
+      tick().then(() => modalEl?.focus());
+    } else if (!open && hadOpenState) {
+      hadOpenState = false;
+    }
+  });
+  $effect.pre(() => {
+    if (open) {
+      lockBackgroundScroll();
+    } else {
+      unlockBackgroundScroll();
+    }
+  });
+  $effect.pre(() => {
     const nextRegionRunsLimit = getPreferredRegionRunsLimit();
     if (nextRegionRunsLimit !== lastAppliedRegionRunsLimit) {
       applyRegionRunsLimit(nextRegionRunsLimit);
     }
-  }
-  $: void hadOpenState;
+  });
 
   onMount(() => {
     syncHistoryViewportMode();
@@ -389,7 +394,7 @@
       tabindex="-1"
       aria-label={$t('common.close')}
       disabled={closeDisabled}
-      on:click={closeModal}
+      onclick={closeModal}
     ></button>
 
     <div
@@ -399,7 +404,7 @@
       aria-modal="true"
       aria-label={modalAriaLabel}
       tabindex="-1"
-      on:keydown={onModalKeydown}
+      onkeydown={onModalKeydown}
     >
       <div class="data-region-modal-header">
         <div class="min-w-0 space-y-1">

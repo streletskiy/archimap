@@ -77,19 +77,12 @@ export default defineConfig(({ command, mode }) => {
         build: {
           rolldownOptions: {
             output: {
-              // Keep browser vendor chunks separate without coupling the server
-              // runtime to adapter entrypoints needed only after route analysis.
-              manualChunks(id) {
-                if (id.includes('maplibre-gl')) {
-                  return 'maplibre';
-                }
-                if (id.includes('marked')) {
-                  return 'markdown';
-                }
-                if (id.includes('node_modules')) {
-                  return 'vendor';
-                }
-                return undefined;
+              // Keep the map and Markdown runtimes lazy alongside SvelteKit's manifest group.
+              codeSplitting: {
+                groups: [
+                  { name: 'maplibre', test: /[\\/]node_modules[\\/]maplibre-gl[\\/]/ },
+                  { name: 'markdown', test: /[\\/]node_modules[\\/]marked[\\/]/ }
+                ]
               }
             }
           }

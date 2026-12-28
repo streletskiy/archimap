@@ -2,8 +2,7 @@
   import { Card as PrimitiveCard } from '$lib/components/ui/card';
   import { cn } from '$lib/utils/ui.js';
 
-  export let padded = false;
-  export let className = '';
+  let { padded = false, className = '', children, ...rest } = $props();
 </script>
 
 <PrimitiveCard
@@ -12,7 +11,7 @@
     padded && 'p-4',
     className
   )}
-  {...$$restProps}
+  {...rest}
 >
-  <slot />
+  {@render children?.()}
 </PrimitiveCard>

@@ -4,6 +4,7 @@
   import AppHeader from '$lib/components/shell/AppHeader.svelte';
   import { initLocaleFromEnvironment, t } from '$lib/i18n/index';
   import { loadStyleRegionOverrides } from '$lib/stores/style-overrides';
+  let { children } = $props();
 
   onMount(() => {
     initLocaleFromEnvironment();
@@ -22,7 +23,7 @@
 
 <main class="page-shell">
   <AppHeader />
-  <slot />
+  {@render children?.()}
 </main>
 
 <style>

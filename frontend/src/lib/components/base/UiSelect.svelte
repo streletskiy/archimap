@@ -1,30 +1,38 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
   import * as Select from '$lib/components/ui/select';
   import { cn } from '$lib/utils/ui.js';
 
-  export let value = null;
-  export let items = [];
-  export let size = 'default';
-  export let placeholder = '';
-  export let className = '';
-  export let contentClassName = '';
-  export let itemClassName = '';
-  export let disabled = false;
-  export let onchange = undefined;
-  const dispatch = createEventDispatcher();
-  let normalizedItems = [];
-  let selectItems;
-  let selectedKey = '';
-  let selectedItem;
+  let {
+    value = $bindable(null),
+    items = [],
+    size = 'default',
+    placeholder = '',
+    className = '',
+    contentClassName = '',
+    itemClassName = '',
+    disabled = false,
+    onchange = undefined,
+    ...rest
+  } = $props();
+  const normalizedItems = $derived(items.map((item) => ({
+    ...item,
+    key: serializeValue(item.value)
+  })));
+  let selectItems = $derived(normalizedItems.map((item) => ({
+    value: item.key,
+    label: item.label,
+    disabled: item.disabled
+  })));
+  const selectedKey = $derived(serializeValue(value));
+  let selectedItem = $derived(normalizedItems.find((item) => item.key === selectedKey) || null);
 
   function serializeValue(nextValue) {
     return nextValue === null || nextValue === undefined ? '' : JSON.stringify(nextValue);
   }
 
   function handleValueChange(nextKey = '') {
-    selectedKey = String(nextKey || '');
-    const match = normalizedItems.find((item) => item.key === selectedKey);
+    const key = String(nextKey || '');
+    const match = normalizedItems.find((item) => item.key === key);
     const nextValue = match ? match.value : null;
     if (serializeValue(nextValue) !== serializeValue(value)) {
       value = nextValue;
@@ -34,25 +42,7 @@
       item: match || null
     };
     onchange?.({ detail });
-    dispatch('change', detail);
   }
-
-  $: normalizedItems = items.map((item) => ({
-    ...item,
-    key: serializeValue(item.value)
-  }));
-  $: selectItems = normalizedItems.map((item) => ({
-    value: item.key,
-    label: item.label,
-    disabled: item.disabled
-  }));
-  $: {
-    const nextSelectedKey = serializeValue(value);
-    if (nextSelectedKey !== selectedKey) {
-      selectedKey = nextSelectedKey;
-    }
-  }
-  $: selectedItem = normalizedItems.find((item) => item.key === selectedKey) || null;
 </script>
 
 <Select.Root
@@ -61,7 +51,7 @@
   items={selectItems}
   onValueChange={handleValueChange}
   {disabled}
-  {...$$restProps}
+  {...rest}
 >
   <Select.Trigger
     size={size === 'xs' ? 'sm' : 'default'}

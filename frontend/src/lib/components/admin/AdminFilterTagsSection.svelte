@@ -3,17 +3,17 @@
   import { t } from '$lib/i18n/index';
   import { formatUiDate } from '$lib/utils/edit-ui';
 
-  export let controller;
+  let { controller } = $props();
 
-  const dataSettings = controller.dataSettings;
-  const dataLoading = controller.dataLoading;
-  const filterTagAllowlistDraft = controller.filterTagAllowlistDraft;
-  const filterTagAllowlistSaving = controller.filterTagAllowlistSaving;
-  const sortedAvailableFilterTagKeys = controller.sortedAvailableFilterTagKeys;
-  const filterTagAllowlistDirty = controller.filterTagAllowlistDirty;
-  const filterTagDraftStateByKey = controller.filterTagDraftStateByKey;
-  const filterPresetSaving = controller.filterPresetSaving;
-  const filterPresetDeleting = controller.filterPresetDeleting;
+  const dataSettings = $derived(controller.dataSettings);
+  const dataLoading = $derived(controller.dataLoading);
+  const filterTagAllowlistDraft = $derived(controller.filterTagAllowlistDraft);
+  const filterTagAllowlistSaving = $derived(controller.filterTagAllowlistSaving);
+  const sortedAvailableFilterTagKeys = $derived(controller.sortedAvailableFilterTagKeys);
+  const filterTagAllowlistDirty = $derived(controller.filterTagAllowlistDirty);
+  const filterTagDraftStateByKey = $derived(controller.filterTagDraftStateByKey);
+  const filterPresetSaving = $derived(controller.filterPresetSaving);
+  const filterPresetDeleting = $derived(controller.filterPresetDeleting);
 </script>
 
 <section class="flex flex-col space-y-4 rounded-2xl border ui-border ui-surface-base p-4 min-w-0 min-h-0 overflow-hidden">
@@ -69,7 +69,7 @@
       contentClassName="grid gap-2 sm:grid-cols-2 xl:grid-cols-3"
     >
       {#each $sortedAvailableFilterTagKeys as key (key)}
-        {@const draftState = $filterTagDraftStateByKey[key] || 'unchanged'}
+        {const draftState = $derived($filterTagDraftStateByKey[key] || 'unchanged')}
         <label
           class="filter-tag-option flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm"
           data-draft-state={draftState}

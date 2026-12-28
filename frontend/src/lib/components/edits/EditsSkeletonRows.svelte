@@ -2,14 +2,16 @@
   import { UiTableCell, UiTableRow } from '$lib/components/base';
   import { cn } from '$lib/utils/ui.js';
 
-  export let rows = 20;
-  export let idLabel = 'ID';
-  export let showSelection = false;
-  export let showMarker = true;
-  export let className = '';
-  export let rowDelayMs = 40;
+  let {
+    rows = 20,
+    idLabel = 'ID',
+    showSelection = false,
+    showMarker = true,
+    className = '',
+    rowDelayMs = 40
+  } = $props();
 
-  $: loadingRows = Array.from({ length: Math.max(0, Math.trunc(Number(rows) || 0)) }, (_, index) => index);
+  let loadingRows = $derived(Array.from({ length: Math.max(0, Math.trunc(Number(rows) || 0)) }, (_, index) => index));
 </script>
 
 {#each loadingRows as row (row)}

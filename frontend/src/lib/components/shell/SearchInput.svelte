@@ -3,10 +3,10 @@
   import { t, translateNow } from '$lib/i18n/index';
   import { openSearchModal, requestSearch, resetSearchState, setSearchQuery } from '$lib/stores/search';
 
-  export let value = '';
+  let { value = $bindable('') } = $props();
 
-  $: activeSearchText = String(value || '').trim();
-  $: searchReady = activeSearchText.length >= 2;
+  let activeSearchText = $derived(String(value || '').trim());
+  let searchReady = $derived(activeSearchText.length >= 2);
 
   function submitSearch(event) {
     event.preventDefault();
@@ -26,13 +26,13 @@
   }
 </script>
 
-<form class="search" on:submit={submitSearch}>
+<form class="search" onsubmit={submitSearch}>
   <SearchIcon width="16" height="16" />
   <input
     type="search"
     placeholder={$t('header.searchPlaceholder')}
     bind:value
-    on:input={onSearchInput}
+    oninput={onSearchInput}
   />
   {#if searchReady}
     <button type="submit" class="search-submit">{$t('common.search')}</button>

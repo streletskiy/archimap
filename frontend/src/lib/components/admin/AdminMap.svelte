@@ -1,5 +1,5 @@
 <script>
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import { get } from 'svelte/store';
 
   import { CUSTOM_MAP_ATTRIBUTION } from '$lib/constants/map';
@@ -12,10 +12,13 @@
   import { getEditKey, parseEditKey } from '$lib/utils/edit-ui';
   import { focusMapOnGeometry } from '$lib/utils/map-geometry';
 
-  export let visibleEdits = [];
-  export let centerByKey = new Map();
-  export let editIdByKey = new Map();
-  export let selectedFeature = { type: 'FeatureCollection', features: [] };
+  let {
+    onOpenEdit = undefined,
+    visibleEdits = [],
+    centerByKey = new Map(),
+    editIdByKey = new Map(),
+    selectedFeature = { type: 'FeatureCollection', features: [] }
+  } = $props();
 
   const SRC = 'edited-points';
   const L_CLUSTER = 'edited-points-clusters';
@@ -25,10 +28,8 @@
   const MAP_PIN_INK = '#342700';
   const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection', features: [] };
 
-  const dispatch = createEventDispatcher();
-
-  let mapEl;
-  let map = null;
+  let mapEl = $state();
+  let map = $state.raw(null);
   let maplibregl = null;
   let mapRuntimePromise = null;
   let protocol = null;
@@ -292,7 +293,7 @@
     map.on('click', L_POINT, (event) => {
       const editId = Number(event?.features?.[0]?.properties?.editId || 0);
       if (Number.isInteger(editId) && editId > 0) {
-        dispatch('openedit', { editId });
+        onOpenEdit?.(editId);
       }
     });
     map.on('click', (event) => {
@@ -306,7 +307,7 @@
       const key = `${value % 2 === 1 ? 'relation' : 'way'}/${Math.floor(value / 2)}`;
       const editId = Number(editIdByKey.get(key) || 0);
       if (editId > 0) {
-        dispatch('openedit', { editId });
+        onOpenEdit?.(editId);
       }
     });
   }
@@ -318,17 +319,21 @@
     map = null;
   }
 
-  $: if (map) {
-    applyMapData();
-    fitAllEdited();
-  }
+  $effect.pre(() => {
+    if (map) {
+      applyMapData();
+      fitAllEdited();
+    }
+  });
 
-  $: if (map && map.getSource('selected-building')) {
-    const hasGeometry =
-      Boolean(selectedFeature?.geometry)
-      || (Array.isArray(selectedFeature?.features) && selectedFeature.features.some((feature) => feature?.geometry));
-    applySelectedFeature({ focus: hasGeometry });
-  }
+  $effect.pre(() => {
+    if (map && map.getSource('selected-building')) {
+      const hasGeometry =
+        Boolean(selectedFeature?.geometry)
+        || (Array.isArray(selectedFeature?.features) && selectedFeature.features.some((feature) => feature?.geometry));
+      applySelectedFeature({ focus: hasGeometry });
+    }
+  });
 
   onMount(() => {
     void ensureMap();

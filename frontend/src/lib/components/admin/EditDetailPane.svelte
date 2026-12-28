@@ -10,28 +10,29 @@
   } from '$lib/components/base';
   import EditDetailModal from '$lib/components/edits/EditDetailModal.svelte';
 
-  export let selectedEdit = null;
-  export let selectedFeature = null;
-  export let detailLoading = false;
-  export let detailStatus = '';
-  export let fieldDecisions = {};
-  export let fieldValues = {};
-  export let moderationComment = '';
-  export let moderationBusy = false;
-  export let reassignTargetType = 'way';
-  export let reassignTargetId = '';
-  export let reassignForce = false;
-  export let selectedEditIsReadOnly = false;
-  export let isMasterAdmin = false;
-  export let reassignTargetTypeItems = [];
-  export let onClose = () => {};
-  export let setAll = () => {};
-  export let applyDecision = () => {};
-  export let reassignSelectedEdit = () => {};
-  export let deleteSelectedEdit = () => {};
+  let {
+    selectedEdit = null,
+    selectedFeature = null,
+    detailLoading = false,
+    detailStatus = '',
+    fieldDecisions = $bindable({}),
+    fieldValues = $bindable({}),
+    moderationComment = $bindable(''),
+    moderationBusy = false,
+    reassignTargetType = $bindable('way'),
+    reassignTargetId = $bindable(''),
+    reassignForce = $bindable(false),
+    selectedEditIsReadOnly = false,
+    isMasterAdmin = false,
+    reassignTargetTypeItems = [],
+    onClose = () => {},
+    setAll = () => {},
+    applyDecision = () => {},
+    reassignSelectedEdit = () => {},
+    deleteSelectedEdit = () => {}
+  } = $props();
 
-  let overpassBacked;
-  $: overpassBacked = isOverpassBackedEdit(selectedEdit);
+  let overpassBacked = $derived(isOverpassBackedEdit(selectedEdit));
 </script>
 
 <EditDetailModal
@@ -50,14 +51,14 @@
     {:else if !selectedEdit}
       <p class="text-sm ui-text-subtle">{$t('admin.edits.selectHint')}</p>
     {:else}
-      {@const selectedStatusMeta = getStatusBadgeMeta(selectedEdit.status, translateNow)}
+      {const selectedStatusMeta = $derived(getStatusBadgeMeta(selectedEdit.status, translateNow))}
       <p class="edit-detail-meta flex flex-wrap items-center gap-2 text-sm ui-text-muted">
         <span class="edit-detail-meta-primary">{$t('admin.edits.id')}: {selectedEdit.editId || selectedEdit.id} | {selectedEdit.osmType}/{selectedEdit.osmId}</span>
         <span class="badge-pill rounded-full px-2.5 py-1 text-xs font-semibold {selectedStatusMeta.cls}">
           {selectedStatusMeta.text}
         </span>
         {#if selectedEdit.syncStatus && selectedEdit.syncStatus !== 'unsynced'}
-          {@const syncMeta = getSyncBadgeMeta(selectedEdit.syncStatus, translateNow, 'admin.edits')}
+          {const syncMeta = $derived(getSyncBadgeMeta(selectedEdit.syncStatus, translateNow, 'admin.edits'))}
           <span class={`badge-pill rounded-full px-2.5 py-1 text-xs font-semibold ${syncMeta.cls}`}>{syncMeta.text}</span>
         {/if}
       </p>
@@ -143,7 +144,7 @@
                 <UiInput
                   className="mt-2"
                   value={fieldValues[change.field] ?? ''}
-                  on:input={(event) => (fieldValues = { ...fieldValues, [change.field]: event.currentTarget.value })}
+                  oninput={(event) => (fieldValues = { ...fieldValues, [change.field]: event.currentTarget.value })}
                 />
               {/if}
             </div>

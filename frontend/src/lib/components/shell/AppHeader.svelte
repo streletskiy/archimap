@@ -20,39 +20,15 @@
 
   const page = createPageStore();
 
-  let menuOpen = false;
-  let authOpen = false;
-  let authPreferredTab = 'login';
-  let authRequestId = 0;
-  let filterOpen = false;
-  let searchText = '';
-  let visibleFilterCount = 0;
-  let authLoadAttempt = 0;
-  let filterLoadAttempt = 0;
-  $: hasAuthLink = ['registerToken', 'resetToken', 'reset'].some((key) => $page.url.searchParams.has(key));
-  $: if (!filterOpen) visibleFilterCount = Array.isArray($buildingFilterLayers) ? $buildingFilterLayers.length : 0;
-
-  $: currentPathname = $page.url.pathname;
-  $: basePrefix = currentPathname === '/app' || currentPathname.startsWith('/app/') ? '/app' : '';
-  $: normalizedPathname = basePrefix ? (currentPathname.slice(basePrefix.length) || '/') : currentPathname;
-  $: isMapRoute = normalizedPathname === '/';
-  $: mapHref = navHref('/', basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled);
-  $: infoHref = navHref(buildInfoUrl('/info', 'about').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled);
-  $: accountHref = navHref(buildAccountUrl('/account', 'settings').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled);
-  $: adminHref = navHref(buildAdminUrl('/admin', 'edits').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled);
-  $: termsHref = navHref(buildInfoUrl('/info', 'agreement').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled);
-  $: privacyHref = navHref(buildInfoUrl('/info', 'privacy').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled);
-  $: primaryLinks = [
-    { href: mapHref, label: $t('header.map'), active: normalizedPathname === '/' },
-    { href: infoHref, label: $t('header.info'), active: isActive(normalizedPathname, '/info') },
-    ...($session.authenticated ? [{ href: accountHref, label: $t('header.profile'), active: isActive(normalizedPathname, '/account') }] : []),
-    ...($session.user?.isAdmin ? [{ href: adminHref, label: $t('header.admin'), active: isActive(normalizedPathname, '/admin') }] : [])
-  ];
-  $: userInitials = getUserInitials($session.user);
-  $: menuIdentityLabel = $session.authenticated ? getUserLabel($session.user) : $t('common.appName');
-  $: if (!isMapRoute && filterOpen) {
-    filterOpen = false;
-  }
+  let menuOpen = $state(false);
+  let authOpen = $state(false);
+  let authPreferredTab = $state('login');
+  let authRequestId = $state(0);
+  let filterOpen = $state(false);
+  let searchText = $state('');
+  let visibleFilterCount = $state(0);
+  let authLoadAttempt = $state(0);
+  let filterLoadAttempt = $state(0);
 
   function navHref(path, currentBasePrefix, currentIsMapRoute, currentLastMapCamera, currentFilterLayers, currentBuildings3dEnabled) {
     const target = path === '/' ? '' : path;
@@ -123,6 +99,33 @@
     loadMe();
     searchText = String(get(searchState)?.query || '');
   });
+  let hasAuthLink = $derived(['registerToken', 'resetToken', 'reset'].some((key) => $page.url.searchParams.has(key)));
+  let currentPathname = $derived($page.url.pathname);
+  let basePrefix = $derived(currentPathname === '/app' || currentPathname.startsWith('/app/') ? '/app' : '');
+  let normalizedPathname = $derived(basePrefix ? (currentPathname.slice(basePrefix.length) || '/') : currentPathname);
+  let isMapRoute = $derived(normalizedPathname === '/');
+  $effect.pre(() => {
+    if (!isMapRoute && filterOpen) {
+      filterOpen = false;
+    }
+  });
+  $effect.pre(() => {
+    if (!filterOpen) visibleFilterCount = Array.isArray($buildingFilterLayers) ? $buildingFilterLayers.length : 0;
+  });
+  let mapHref = $derived(navHref('/', basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
+  let infoHref = $derived(navHref(buildInfoUrl('/info', 'about').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
+  let accountHref = $derived(navHref(buildAccountUrl('/account', 'settings').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
+  let adminHref = $derived(navHref(buildAdminUrl('/admin', 'edits').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
+  let termsHref = $derived(navHref(buildInfoUrl('/info', 'agreement').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
+  let privacyHref = $derived(navHref(buildInfoUrl('/info', 'privacy').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
+  let primaryLinks = $derived([
+    { href: mapHref, label: $t('header.map'), active: normalizedPathname === '/' },
+    { href: infoHref, label: $t('header.info'), active: isActive(normalizedPathname, '/info') },
+    ...($session.authenticated ? [{ href: accountHref, label: $t('header.profile'), active: isActive(normalizedPathname, '/account') }] : []),
+    ...($session.user?.isAdmin ? [{ href: adminHref, label: $t('header.admin'), active: isActive(normalizedPathname, '/admin') }] : [])
+  ]);
+  let userInitials = $derived(getUserInitials($session.user));
+  let menuIdentityLabel = $derived($session.authenticated ? getUserLabel($session.user) : $t('common.appName'));
 </script>
 
 <header class="nav-shell">
@@ -136,7 +139,7 @@
 
       <nav class="nav-links" aria-label={$t('header.openMenu')}>
         {#each primaryLinks as link (link.href)}
-          <a href={link.href} class:active={link.active} on:click={() => (menuOpen = false)}>{link.label}</a>
+          <a href={link.href} class={{ active: link.active }} onclick={() => (menuOpen = false)}>{link.label}</a>
         {/each}
       </nav>
     </div>
@@ -152,12 +155,10 @@
         <button
           type="button"
           data-testid="filter-trigger"
-          class:active={filterOpen}
-          class:has-rules={visibleFilterCount > 0}
-          class="filter-trigger"
+          class={['filter-trigger', { active: filterOpen, 'has-rules': visibleFilterCount > 0 }]}
           aria-label={$t('header.openFilters')}
           aria-expanded={filterOpen}
-          on:click={toggleFilterPanel}
+          onclick={toggleFilterPanel}
         >
           <FilterIcon class="filter-trigger-icon" width="20" height="20" />
           <span class="filter-trigger-copy">
@@ -174,7 +175,7 @@
           type="button"
           class="icon-btn search-mobile-btn"
           aria-label={$t('header.openSearch')}
-          on:click={openMobileSearch}
+          onclick={openMobileSearch}
         >
           <SearchIcon class="search-mobile-icon" width="20" height="20" />
         </button>
@@ -182,11 +183,10 @@
 
       <button
         type="button"
-        class:guest={!$session.authenticated}
-        class="menu-btn-trigger"
+        class={['menu-btn-trigger', { guest: !$session.authenticated }]}
         aria-label={$t('header.openMenu')}
         aria-expanded={menuOpen}
-        on:click={toggleMenuPanel}
+        onclick={toggleMenuPanel}
       >
         {#if $session.authenticated}
           <span class="menu-avatar">{userInitials}</span>
@@ -203,14 +203,14 @@
       type="button"
       class="nav-backdrop"
       aria-label={$t('header.closePanels')}
-      on:click={closeFloatingPanels}
+      onclick={closeFloatingPanels}
     ></button>
   {/if}
 
 {#if filterOpen && isMapRoute}
     {#key filterLoadAttempt}
       {#await import('$lib/components/shell/FilterPanel.svelte') then panel}
-        <svelte:component this={panel.default} open={true} bind:visibleCount={visibleFilterCount} on:close={() => (filterOpen = false)} />
+        <panel.default open={true} bind:visibleCount={visibleFilterCount} onclose={() => (filterOpen = false)} />
       {:catch}
         <div class="panel-load-error" role="alert">{$t('common.loadFailed')} <UiButton onclick={() => filterLoadAttempt += 1}>{$t('common.retry')}</UiButton></div>
       {/await}
@@ -219,15 +219,15 @@
   <UserMenu
     open={menuOpen}
     {primaryLinks}
-    on:close={() => (menuOpen = false)}
-    on:openAuth={(event) => openAuth(event.detail?.tab)}
+    onclose={() => (menuOpen = false)}
+    onOpenAuth={openAuth}
   />
 </header>
 
 {#if authOpen || hasAuthLink}
   {#key authLoadAttempt}
     {#await import('$lib/components/shell/AuthModal.svelte') then modal}
-      <svelte:component this={modal.default} bind:open={authOpen} preferredTab={authPreferredTab} requestId={authRequestId} {termsHref} {privacyHref} />
+      <modal.default bind:open={authOpen} preferredTab={authPreferredTab} requestId={authRequestId} {termsHref} {privacyHref} />
     {:catch}
       <div class="panel-load-error" role="alert">{$t('common.loadFailed')} <UiButton onclick={() => authLoadAttempt += 1}>{$t('common.retry')}</UiButton></div>
     {/await}

@@ -3,16 +3,18 @@
 
   import { UiButton, UiDateRangePicker, UiInput, UiSelect } from '$lib/components/base';
 
-  export let editsQuery = '';
-  export let editsDateRange = undefined;
-  export let editsUser = '';
-  export let editsUserItems = [];
-  export let editsFilter = 'all';
-  export let editsFilterItems = [];
-  export let page = 1;
-  export let loading = false;
-  export let onFilterChange = () => {};
-  export let onRefresh = () => {};
+  let {
+    editsQuery = $bindable(''),
+    editsDateRange = $bindable(undefined),
+    editsUser = $bindable(''),
+    editsUserItems = [],
+    editsFilter = $bindable('all'),
+    editsFilterItems = [],
+    page = 1,
+    loading = false,
+    onFilterChange = () => {},
+    onRefresh = () => {}
+  } = $props();
 </script>
 
 <div class="ui-filter-toolbar ui-filter-toolbar--admin-edits">
