@@ -240,6 +240,24 @@ test('buildOverpassFeaturePayload derives levels from explicit height tags when 
   assert.equal(payload.levels, '4');
 });
 
+test('a neighbour inside the bounds of a diagonal wall does not remove its gable', async () => {
+  const { applyBuildingPartBaseSuppression } = await loadOverpassDataUtils();
+  const wall = {
+    type: 'Feature',
+    geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [9, 8], [8, 8], [0, 0]]] },
+    properties: { osm_key: 'relation/3219008', feature_kind: 'building', render_roof_shape: 'gabled' }
+  };
+  const other = {
+    type: 'Feature',
+    geometry: { type: 'Polygon', coordinates: [[[1, 5], [2, 5], [2, 6], [1, 6], [1, 5]]] },
+    properties: { osm_key: 'way/1', feature_kind: 'building_part' }
+  };
+  const features = applyBuildingPartBaseSuppression([wall, other]);
+  assert.equal(features.length, 2);
+  assert.equal(features[0].properties.render_hide_base_when_parts, 0);
+  assert.equal(features[0].properties.render_roof_shape, 'gabled');
+});
+
 test('applyBuildingPartBaseSuppression marks parent buildings that contain building parts', async () => {
   const { applyBuildingPartBaseSuppression } = await loadOverpassDataUtils();
 
