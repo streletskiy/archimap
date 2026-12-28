@@ -27,7 +27,7 @@ Archimap is a self-hosted platform for architectural mapping and building analys
 
 ### Local development
 
-Use Node.js 24 LTS, version 24.24.0 or newer.
+Use Node.js 26 LTS, version 26.15.1 or newer.
 
 ```bash
 npm ci
@@ -50,6 +50,8 @@ npm run start
 ```
 
 ### Docker
+
+**Upgrading an existing installation to 0.11.0?** [Migrate PostgreSQL and Redis on separate volumes](docs/runbook.md#upgrading-to-0110) before starting the updated Compose stack. Keep the original volumes for rollback.
 
 ```bash
 docker compose up --build

@@ -25,14 +25,10 @@ jobs:
         run: |
           set -euo pipefail
           case "$GITHUB_REF_NAME" in
-            redis-*|postgres-*|planetiler-*)
+            redis-*|postgres-*|planetiler-*|osm2pgsql-*)
               component="${GITHUB_REF_NAME%%-*}"
               echo "context=./docker/$component" >> "$GITHUB_OUTPUT"
               echo "platforms=linux/amd64,linux/arm64" >> "$GITHUB_OUTPUT"
-              ;;
-            osm2pgsql-*)
-              echo "context=./docker/osm2pgsql" >> "$GITHUB_OUTPUT"
-              echo "platforms=linux/amd64" >> "$GITHUB_OUTPUT"
               ;;
             *) exit 1 ;;
           esac

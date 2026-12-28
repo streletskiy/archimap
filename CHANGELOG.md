@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.11.0
+
+### 🚀 Deployment
+
+- **Existing installations require a database upgrade.** Follow the [migration guide](docs/runbook.md#upgrading-to-0110) before starting the new Compose stack. Preserve the PostgreSQL 16 and Redis 7 volumes for rollback.
+- Use PostgreSQL 19.0 with PostGIS 3.7.1, topology and the standalone Tiger Geocoder. The vector-only image omits raster support and GDAL.
+- Upgrade Redis to 8.12.2, osm2pgsql to 2.3.1 and Planetiler to 0.12.0. All four service images target amd64 and arm64.
+
+### 🔧 Maintenance
+
+- Move the application and CI to Node.js 26.15.1 and TypeScript 7.1.2. Use Oxlint for TypeScript, ESLint for JavaScript and Svelte, and the Svelte content mapper for type checking.
+- Check dependency trees in CI and isolate browser storage in the map tests.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.10.11...0.11.0)
+
 ## v0.10.11
 
 ### 🔒 Security

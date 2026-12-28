@@ -96,7 +96,7 @@ services:
         condition: service_started
 
   planetiler:
-    image: ${PLANETILER_IMAGE:-streletskiy/archimap:planetiler-0.11.2-r3}
+    image: ${PLANETILER_IMAGE:-streletskiy/archimap:planetiler-0.12.0-r1}
     container_name: archimap-planetiler
     restart: unless-stopped
     logging: *logging
@@ -111,7 +111,7 @@ services:
       JAVA_TOOL_OPTIONS: '-Xmx1536m --enable-native-access=ALL-UNNAMED'
 
   osm2pgsql:
-    image: ${OSM2PGSQL_IMAGE:-streletskiy/archimap:osm2pgsql-2.2.0-r3}
+    image: ${OSM2PGSQL_IMAGE:-streletskiy/archimap:osm2pgsql-2.3.1-r1}
     container_name: archimap-osm2pgsql
     restart: unless-stopped
     logging: *logging
@@ -122,7 +122,7 @@ services:
       - ./data:/data
 
   redis:
-    image: ${REDIS_IMAGE:-streletskiy/archimap:redis-7.4.12-r3}
+    image: ${REDIS_IMAGE:-streletskiy/archimap:redis-8.12.2-r1}
     container_name: archimap-redis
     restart: unless-stopped
     logging: *logging
@@ -145,7 +145,7 @@ services:
       - redis-data:/data
 
   db-postgres:
-    image: ${POSTGRES_IMAGE:-streletskiy/archimap:postgres-16.16-r2}
+    image: ${POSTGRES_IMAGE:-streletskiy/archimap:postgres-19.0-r1}
     container_name: archimap-postgres
     restart: unless-stopped
     logging: *logging
@@ -154,6 +154,7 @@ services:
     # PostGIS parallel workers and spatial scans can exhaust Docker's 64MB /dev/shm default.
     shm_size: 512m
     environment:
+      POSTGRES_INITDB_ARGS: '--locale-provider=icu --icu-locale=en-US --locale=C.UTF-8'
       POSTGRES_DB: ${POSTGRES_DB:-archimap}
       POSTGRES_USER: ${POSTGRES_USER:-archimap}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-archimap}
@@ -183,7 +184,7 @@ services:
       - -c
       - track_io_timing=on
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-archimap} -d ${POSTGRES_DB:-archimap}']
       interval: 5s

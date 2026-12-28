@@ -14,7 +14,7 @@ concurrency:
 
 env:
   IMAGE_NAME: docker.io/streletskiy/archimap
-  PLANETILER_VERSION: 0.10.2
+  PLANETILER_VERSION: 0.12.0
 
 jobs:
   build:
@@ -29,7 +29,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26.15.1'
 
       - name: Verify Docker Hub credentials
         env:

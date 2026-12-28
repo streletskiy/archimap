@@ -12,7 +12,7 @@ param(
 
   [string]$CacheRef,
 
-  [string]$PlanetilerVersion = "0.10.2",
+  [string]$PlanetilerVersion = "0.12.0",
 
   [string]$RuntimeBaseTag = "",
 
