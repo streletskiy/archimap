@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.10.11
+
+### 🔒 Security
+
+- Update the XML parser used by osmtogeojson to remove the vulnerable domutils dependency.
+- Refresh the Planetiler base image and system packages, including glibc and Expat.
+
+### 🔧 Maintenance
+
+- Migrate the map, forms, account and admin pages to Svelte 5 runes, snippets and event callbacks. Fail frontend checks on new Svelte warnings.
+- Keep MapLibre and Markdown in separate client bundles with SvelteKit's current chunk settings.
+- Check for a free loopback port before smoke tests and stop immediately if their server exits.
+- Update SvelteKit, Vite, Bits UI, Lucide, Tailwind Variants, Nodemailer and transitive dependencies.
+- Update the web service, sync worker and Planetiler. No database migrations are required.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.10.10...0.10.11)
+
 ## v0.10.10
 
 ### 🧪 Tests

@@ -75,7 +75,7 @@ its container, then verify `osm2pgsql --version` and sync-worker readiness.
 
 ## PostgreSQL and Planetiler image updates
 
-Push a tag such as `postgres-16.16-r2` or `planetiler-0.11.2-r2` on the verified
+Push a tag such as `postgres-16.16-r2` or `planetiler-0.11.2-r3` on the verified
 commit. The Compose image workflow publishes both amd64 and arm64. Use the
 verified digest in `POSTGRES_IMAGE` or `PLANETILER_IMAGE`.
 
