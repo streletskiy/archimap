@@ -450,7 +450,7 @@ export function isBaseLabelLayer(layer) {
   if (layerId === 'pois' || layerId.startsWith('pois-')) return false;
   if (hasPositiveStyleFilterMatch(layer?.filter, 'class', 'ferry')) return false;
   if (layerId === SEARCH_RESULTS_CLUSTER_COUNT_LAYER_ID) return false;
-  if (layerId.startsWith('search-results-')) return false;
+  if (layerId.startsWith('search-results-') || layerId.startsWith('filter-fallback-points-')) return false;
   return true;
 }
 
@@ -540,9 +540,22 @@ export function bringSearchResultsLayersToFront(map) {
   }
 }
 
-export function bringBaseLabelLayersAboveCustomLayers(map) {
+export function syncBaseLabelLayerOrder(map, { buildings3dEnabled = false, activeRegions = [] } = {}) {
   if (!map) return;
   const layers = map.getStyle()?.layers || [];
+  // Draw street names on the ground before any walls or roofs. The first
+  // building source in the style can be either Overpass or a regional archive.
+  if (buildings3dEnabled) {
+    const walls = new Set(getCurrentBuildingsExtrusionLayerIds(activeRegions));
+    const firstWall = layers.findIndex((layer) => walls.has(layer.id));
+    if (firstWall < 0) return;
+    for (const layer of layers.slice(firstWall + 1)) {
+      if (isBaseLabelLayer(layer)) map.moveLayer(layer.id, layers[firstWall].id);
+    }
+    return;
+  }
+
+  // In 2D keep labels above the building footprints and below search pins.
   const searchAnchorLayerId = [
     SEARCH_RESULTS_CLUSTER_LAYER_ID,
     SEARCH_RESULTS_CLUSTER_COUNT_LAYER_ID,

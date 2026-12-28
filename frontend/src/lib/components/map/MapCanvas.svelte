@@ -18,7 +18,7 @@
   } from '$lib/services/map/filter-overlay-utils';
   import { FILTER_FALLBACK_MARKER_MAX_ZOOM } from '$lib/services/map/filter-fallback-marker-utils';
   import {
-    bringBaseLabelLayersAboveCustomLayers,
+    syncBaseLabelLayerOrder,
     bringSearchResultsLayersToFront,
     applyLabelLayerVisibility as applyMapLabelLayerVisibility
   } from '$lib/services/map/map-layer-utils';
@@ -386,7 +386,10 @@
       visible: overpassLayerVisible
     });
     bringSearchResultsLayersToFront(map);
-    bringBaseLabelLayersAboveCustomLayers(map);
+    syncBaseLabelLayerOrder(map, {
+      buildings3dEnabled: $mapBuildings3dEnabled,
+      activeRegions: regionLayersController.getActiveRegionPmtiles()
+    });
   }
 
   function getOverpassViewportPayload() {
@@ -1032,6 +1035,10 @@
   $effect.pre(() => {
     if (map) {
       applyBuildings3dCamera(Boolean($mapBuildings3dEnabled), { animate: true });
+      syncBaseLabelLayerOrder(map, {
+        buildings3dEnabled: $mapBuildings3dEnabled,
+        activeRegions: regionLayersController.getActiveRegionPmtiles()
+      });
     }
   });
   $effect.pre(() => {
