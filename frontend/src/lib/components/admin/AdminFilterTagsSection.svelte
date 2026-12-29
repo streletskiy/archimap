@@ -65,13 +65,13 @@
     </p>
   {:else}
     <UiScrollArea
-      className="ui-scroll-surface max-h-[20rem] rounded-xl p-3"
-      contentClassName="grid gap-2 sm:grid-cols-2 xl:grid-cols-3"
+      className="max-h-[20rem] rounded-none border-y ui-border py-1"
+      contentClassName="grid gap-x-3 gap-y-0.5 sm:grid-cols-2 xl:grid-cols-3"
     >
       {#each $sortedAvailableFilterTagKeys as key (key)}
         {const draftState = $derived($filterTagDraftStateByKey[key] || 'unchanged')}
         <label
-          class="filter-tag-option flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+          class="filter-tag-option flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-sm"
           data-draft-state={draftState}
         >
           <UiCheckbox
@@ -111,53 +111,38 @@
   }
 
   .filter-tag-option {
-    border-color: var(--panel-border);
-    background: var(--panel-solid);
     color: var(--fg);
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease,
-      box-shadow 140ms ease;
+    cursor: pointer;
+    transition: background-color 140ms ease;
   }
 
-  .filter-tag-option[data-draft-state='unchanged'] {
-    border-color: var(--panel-border);
-    background: var(--panel-solid);
-    color: var(--fg);
-    box-shadow: none;
+  .filter-tag-option:hover,
+  .filter-tag-option:focus-within {
+    background: var(--ui-surface-hover);
   }
 
   .filter-tag-option[data-draft-state='enabled_pending'] {
-    border-color: #34d399;
     background: #dcfce7;
     box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22);
     color: #065f46;
   }
 
   .filter-tag-option[data-draft-state='disabled_pending'] {
-    border-color: #fb7185;
     background: #ffe4e6;
     box-shadow: inset 0 0 0 1px rgba(225, 29, 72, 0.16);
     color: #9f1239;
   }
 
   :global(html[data-theme='dark']) .filter-tag-option[data-draft-state='enabled_pending'] {
-    border-color: #34d399;
     background: #0b3b2e;
     box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.24);
     color: #a7f3d0;
   }
 
   :global(html[data-theme='dark']) .filter-tag-option[data-draft-state='disabled_pending'] {
-    border-color: #fb7185;
     background: #4a1524;
     box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.22);
     color: #fecdd3;
   }
 
-  :global(html[data-theme='dark']) .filter-tag-option[data-draft-state='unchanged'] {
-    border-color: var(--panel-border);
-    background: var(--panel-solid);
-    color: var(--fg);
-  }
 </style>

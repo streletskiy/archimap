@@ -1,3 +1,13 @@
+import { BUILDING_EDITABLE_FIELDS } from './text.js';
+
+export function getEditFieldLabel(change, translate) {
+  const field = String(change?.field || '');
+  if (change?.label && change.label !== field) return change.label;
+  if (field === 'address') return translate('search.address');
+  if (field === 'archimapDescription') return translate('buildingModal.extraInfo');
+  return BUILDING_EDITABLE_FIELDS.includes(field) ? translate(`buildingModal.${field}`) : field;
+}
+
 export function formatUiDate(value) {
   const text = String(value || '').trim();
   if (!text) return '-';

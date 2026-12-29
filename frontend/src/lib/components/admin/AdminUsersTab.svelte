@@ -24,6 +24,7 @@
 
   let users = $state([]);
   let usersLoading = $state(false);
+  let loadError = $state('');
   let usersStatus = $state(translateNow('admin.loading'));
   let usersQuery = $state('');
   let usersRole = $state('all');
@@ -61,7 +62,8 @@
 
   async function loadUsers() {
     usersLoading = true;
-    usersStatus = translateNow('admin.loading');
+    usersStatus = '';
+    loadError = '';
 
     try {
       const params = new URLSearchParams();
@@ -78,10 +80,10 @@
       users = Array.isArray(data?.items) ? data.items : [];
       usersStatus = users.length
         ? translateNow('admin.users.found', { count: users.length })
-        : translateNow('admin.empty');
+        : '';
     } catch (error) {
       users = [];
-      usersStatus = msg(error, translateNow('admin.users.loadFailed'));
+      loadError = msg(error, translateNow('admin.users.loadFailed'));
     } finally {
       usersLoading = false;
     }
@@ -130,29 +132,29 @@
 
 <div class="mt-3 flex flex-col space-y-3 min-h-0 overflow-hidden">
   <form class="ui-filter-toolbar ui-filter-toolbar--admin-users" onsubmit={(event) => { event.preventDefault(); void loadUsers(); }}>
-    <UiInput type="search" placeholder={$t('admin.users.search')} bind:value={usersQuery} />
+    <UiInput type="search" aria-label={$t('admin.users.search')} placeholder={$t('admin.users.search')} bind:value={usersQuery} />
     <UiSelect items={usersRoleItems} bind:value={usersRole} />
     <UiSelect items={usersCanEditItems} bind:value={usersCanEdit} />
     <UiSelect items={usersHasEditsItems} bind:value={usersHasEdits} />
-    <div class="ui-filter-toolbar__group sm:grid-cols-[minmax(0,1fr)_auto]">
-      <div class="sm:col-span-2">
-        <UiSelect items={usersSortByItems} bind:value={usersSortBy} />
-      </div>
+    <div class="ui-filter-toolbar__group">
+      <UiSelect items={usersSortByItems} bind:value={usersSortBy} />
       <UiSelect items={usersSortDirItems} bind:value={usersSortDir} />
       <UiButton
         type="submit"
         variant="secondary"
-        className="w-full min-h-11 rounded-[1rem] px-4 py-3 text-sm sm:w-auto"
+        className="w-full min-h-11 sm:w-auto"
       >
         {$t('common.refresh')}
       </UiButton>
     </div>
   </form>
 
-  <p class="text-sm ui-text-muted">{usersStatus}</p>
+  {#if usersStatus && !usersLoading}
+    <p role="status" class="text-sm ui-text-muted">{usersStatus}</p>
+  {/if}
 
   <UiScrollArea className="ui-scroll-surface flex-1 min-h-0 rounded-2xl">
-    <UiTable framed={false}>
+    <UiTable framed={false} className="ui-table--users">
     <UiTableHeader>
       <UiTableRow className="hover:[&>th]:bg-transparent">
         <UiTableHead>{$t('admin.users.table.email')}</UiTableHead>
@@ -166,17 +168,26 @@
     <UiTableBody>
       {#if usersLoading}
         <UiTableRow>
-          <UiTableCell colspan="6" className="ui-text-subtle">{$t('admin.loading')}</UiTableCell>
+          <UiTableCell colspan="6" className="p-6 text-center ui-text-subtle"><span role="status">{$t('admin.loading')}</span></UiTableCell>
+        </UiTableRow>
+      {:else if loadError}
+        <UiTableRow>
+          <UiTableCell colspan="6">
+            <div role="alert" class="flex flex-wrap items-center justify-between gap-3 p-3 ui-text-danger">
+              {loadError}
+              <UiButton variant="secondary" onclick={loadUsers}>{$t('admin.users.retry')}</UiButton>
+            </div>
+          </UiTableCell>
         </UiTableRow>
       {:else if users.length === 0}
         <UiTableRow>
-          <UiTableCell colspan="6" className="ui-text-subtle">{$t('admin.empty')}</UiTableCell>
+          <UiTableCell colspan="6" className="p-6 text-center ui-text-subtle"><span role="status">{$t('admin.users.noResults')}</span></UiTableCell>
         </UiTableRow>
       {:else}
         {#each users as user (`${user.email}`)}
           <UiTableRow>
             <UiTableCell className="min-w-0">
-              <p class="font-semibold ui-text-strong break-all line-clamp-1">{user.email}</p>
+              <p class="font-semibold ui-text-strong [overflow-wrap:anywhere]">{user.email}</p>
               {#if user.firstName || user.lastName}
                 <p class="text-xs ui-text-subtle">
                   {String(user.firstName || '').trim()}
@@ -197,9 +208,9 @@
                 </UiBadge>
               </div>
             </UiTableCell>
-            <UiTableCell>{user.editsCount || 0}</UiTableCell>
-            <UiTableCell>{formatUiDate(user.createdAt)}</UiTableCell>
-            <UiTableCell>{formatUiDate(user.lastEditAt)}</UiTableCell>
+            <UiTableCell className="user-stat"><span class="mr-2 text-xs ui-text-subtle md:hidden">{$t('admin.users.table.edits')}</span>{user.editsCount || 0}</UiTableCell>
+            <UiTableCell className="user-stat"><span class="mr-2 text-xs ui-text-subtle md:hidden">{$t('admin.users.table.registration')}</span>{formatUiDate(user.createdAt)}</UiTableCell>
+            <UiTableCell className="user-stat"><span class="mr-2 text-xs ui-text-subtle md:hidden">{$t('admin.users.table.lastEdit')}</span>{formatUiDate(user.lastEditAt)}</UiTableCell>
             <UiTableCell>
               <div class="flex flex-wrap gap-2">
                 <UiButton type="button" variant="secondary" size="xs" onclick={() => toggleCanEdit(user)}>

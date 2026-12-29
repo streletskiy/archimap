@@ -6,6 +6,7 @@
   import { cn } from '$lib/utils/ui.js';
 
   let {
+    imageUrl,
     title = '',
     subtitle = '',
     className = '',
@@ -34,18 +35,17 @@
     </UiButton>
   {/if}
 
-  <div class="grid p-0 md:grid-cols-2">
-    <div class={cn('p-6 md:p-8', bodyClassName)}>
+  <div class="grid p-0 md:grid-cols-[1.1fr_1fr]">
+    <div class={cn('min-w-0 p-6 md:p-9', bodyClassName)}>
       <div class="auth-card-copy">
-        <p class="auth-card-kicker">{$t('common.appName')}</p>
-        <h2>{title}</h2>
+        <h2 id="auth-modal-title">{title}</h2>
         {#if subtitle}
           <p>{subtitle}</p>
         {/if}
       </div>
       {@render children?.()}
     </div>
-    <AuthVisualPane />
+    <AuthVisualPane {imageUrl} />
   </div>
 </UiCard>
 
@@ -56,18 +56,11 @@
     margin-bottom: 1.4rem;
   }
 
-  .auth-card-kicker {
-    margin: 0;
-    font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-
   .auth-card-copy h2 {
     margin: 0;
-    font-size: clamp(1.55rem, 2.6vw, 2rem);
+    font-size: clamp(1.45rem, 2.6vw, 1.8rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
     line-height: 1.05;
     color: var(--fg-strong);
   }
@@ -78,5 +71,11 @@
     color: var(--muted-strong);
     font-size: 0.95rem;
     line-height: 1.5;
+  }
+  @media (max-width: 767px) {
+    .auth-card-copy h2 {
+      padding-inline-end: 2.5rem;
+      overflow-wrap: anywhere;
+    }
   }
 </style>

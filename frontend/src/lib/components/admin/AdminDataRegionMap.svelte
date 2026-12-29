@@ -357,7 +357,7 @@
 
     if (hasPoints && !bounds.isEmpty()) {
       map.fitBounds(bounds, {
-        padding: 44,
+        padding: 20,
         duration: 0,
         maxZoom: 5.5
       });
@@ -405,18 +405,8 @@
   function resetTrackedFeatureStates() {
     toneStateByFeatureId = new Map();
     selectedFeatureIds = [];
-    featureAreaById = new Map();
     hoveredFeatureId = null;
     hoveredFeatureMeta = null;
-  }
-
-  function syncMapSource(collection = sourceGeoJson, options = {}) {
-    if (!map?.getSource(REGIONS_SOURCE_ID)) return;
-    if (options.resetFeatureState) {
-      clearHoveredFeatureState();
-      resetTrackedFeatureStates();
-    }
-    map.getSource(REGIONS_SOURCE_ID).setData(collection);
   }
 
   function syncRegionFeatureToneStates(currentRegions = regions) {
@@ -570,7 +560,6 @@
       });
     }
 
-    syncMapSource(sourceGeoJson, { resetFeatureState: true });
     syncRegionFeatureToneStates(regions);
     syncSelectedFeatureStates(draft, selectedRegionId);
   }
@@ -643,7 +632,7 @@
     const initialStyle = await mapStyleSync.resolveInitialStyle(config);
     if (map || !mapEl || initNonce !== mapInitNonce) return;
     map = new maplibregl.Map({
-      zoomLevelsToOverscale: undefined,
+      renderWorldCopies: false,
       container: mapEl,
       style: initialStyle,
       center: [config.mapDefault.lon, config.mapDefault.lat],
@@ -691,25 +680,24 @@
   }
 
   $effect.pre(() => {
-    if (map?.getSource(REGIONS_SOURCE_ID)) {
-      sourceGeoJson;
-      syncMapSource(sourceGeoJson, { resetFeatureState: true });
-    }
+    // The style can create an empty source before the GeoJSON request finishes.
+    const collection = sourceGeoJson;
+    const source = map?.getSource(REGIONS_SOURCE_ID);
+    if (!source) return;
+    clearHoveredFeatureState();
+    resetTrackedFeatureStates();
+    source.setData(collection);
   });
 
   $effect.pre(() => {
-    if (map?.getSource(REGIONS_SOURCE_ID)) {
-      sourceGeoJson;
-      syncRegionFeatureToneStates(regions);
-    }
+    sourceGeoJson;
+    syncRegionFeatureToneStates(regions);
   });
 
   $effect.pre(() => {
-    if (map?.getSource(REGIONS_SOURCE_ID)) {
-      sourceGeoJson;
-      regionById;
-      syncSelectedFeatureStates(draft, selectedRegionId);
-    }
+    sourceGeoJson;
+    regionById;
+    syncSelectedFeatureStates(draft, selectedRegionId);
   });
 
   $effect.pre(() => {
@@ -762,11 +750,11 @@
   });
 </script>
 
-<section class="data-map-card rounded-2xl p-4 min-w-0">
+<section class="min-w-0">
   <div class="space-y-1">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h4 class="text-base font-bold ui-text-strong">{$t('admin.data.map.title')}</h4>
-      <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold sm:justify-end">
+      <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold sm:justify-end">
         <span class="data-map-legend rounded-full px-2 py-0.5" data-tone="missing">{$t('admin.data.map.legendMissing')}</span>
         <span class="data-map-legend rounded-full px-2 py-0.5" data-tone="syncing">{$t('admin.data.map.legendSyncing')}</span>
         <span class="data-map-legend rounded-full px-2 py-0.5" data-tone="failed">{$t('admin.data.map.legendFailed')}</span>
@@ -788,7 +776,7 @@
         <p class="truncate text-sm font-semibold ui-text-strong">{hoveredFeatureMeta.name || hoveredFeatureMeta.extractId}</p>
       </div>
     {/if}
-    <div class="data-map-canvas h-[28rem] min-h-[420px] w-full" bind:this={mapEl}></div>
+    <div class="data-map-canvas h-[clamp(17rem,48vh,32rem)] w-full" bind:this={mapEl}></div>
   </div>
 
   <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -802,12 +790,6 @@
 </section>
 
 <style>
-  .data-map-card {
-    border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-soft);
-  }
-
   .data-map-legend {
     border: 1px solid transparent;
     font-weight: 600;

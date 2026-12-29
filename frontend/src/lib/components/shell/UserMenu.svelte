@@ -1,4 +1,5 @@
 <script>
+  import { prefersReducedMotion } from 'svelte/motion';
   import { onDestroy, onMount } from 'svelte';
   import { fly } from 'svelte/transition';
   import PaintbrushVertical from '@lucide/svelte/icons/paintbrush-vertical';
@@ -113,16 +114,18 @@
 {#if open}
   <div
     class="menu"
-    in:fly={{ x: 10, y: -8, duration: 190, opacity: 0.2 }}
-    out:fly={{ x: 10, y: -8, duration: 170, opacity: 0.2 }}
+    in:fly={{ x: 10, y: -8, duration: prefersReducedMotion.current ? 0 : 190, opacity: 0.2 }}
+    out:fly={{ x: 10, y: -8, duration: prefersReducedMotion.current ? 0 : 170, opacity: 0.2 }}
   >
-    <div class="menu-identity">
-      <span class="menu-avatar menu-avatar-large">{userInitials}</span>
-      <div class="menu-identity-copy">
-        <strong>{menuIdentityLabel}</strong>
-        <span>{menuIdentityMeta}</span>
+    {#if $session.authenticated}
+      <div class="menu-identity">
+        <span class="menu-avatar menu-avatar-large">{userInitials}</span>
+        <div class="menu-identity-copy">
+          <strong>{menuIdentityLabel}</strong>
+          <span>{menuIdentityMeta}</span>
+        </div>
       </div>
-    </div>
+    {/if}
 
     {#if !$session.authenticated}
       <div class="menu-auth-actions">
@@ -134,7 +137,7 @@
 
     <div class="menu-links">
       {#each primaryLinks as link (link.href)}
-        <a href={link.href} class={{ active: link.active }} onclick={closePanel}>{link.label}</a>
+        <a href={link.href} aria-current={link.active ? 'page' : undefined} class={{ active: link.active }} onclick={closePanel}>{link.label}</a>
       {/each}
     </div>
 
@@ -244,12 +247,12 @@
     max-height: calc(100dvh - 6rem);
     padding: 0.75rem;
     display: grid;
-    gap: 0.75rem;
+    gap: 0.15rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     border: 1px solid var(--panel-border);
-    border-radius: 1.2rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
     pointer-events: auto;
@@ -280,7 +283,7 @@
   .menu-avatar-large {
     width: 2.65rem;
     height: 2.65rem;
-    border-radius: 0.95rem;
+    border-radius: var(--control-radius);
     font-size: 0.95rem;
   }
 
@@ -309,15 +312,18 @@
   .menu-auth-actions,
   .menu-links {
     display: grid;
-    gap: 0.45rem;
+    gap: 0.1rem;
+    padding-block: 0.55rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--panel-border);
   }
 
   .menu-links a {
     padding: 0.7rem 0.85rem;
-    border-radius: 0.95rem;
+    border-radius: var(--control-radius);
     text-decoration: none;
     font-size: 0.88rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--muted-strong);
     background: var(--panel-solid);
     border: 1px solid transparent;
@@ -341,13 +347,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.65rem;
-    padding: 0.5rem 0.7rem;
-    border: 1px solid var(--panel-border);
-    border-radius: 1rem;
+    padding: 0.55rem 0.65rem;
+    min-height: 2.9rem;
     background: var(--panel-solid);
     font-size: 0.88rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--muted-strong);
+  }
+
+  .toggle-row:focus-within {
+    background: var(--ui-surface-soft);
+    border-radius: var(--control-radius);
   }
 
   .toggle-row-label {
@@ -369,7 +379,12 @@
   .switch-row {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.8rem;
+  }
+
+  .switch-icon :global(svg) {
+    width: 1.15rem;
+    height: 1.15rem;
   }
 
   .switch-icon {
@@ -381,10 +396,10 @@
 
   @media (max-width: 768px) {
     .menu {
-      left: 0.75rem;
-      right: 0.75rem;
+      left: 0.5rem;
+      right: 0.5rem;
       width: auto;
-      max-height: calc(100dvh - 6.5rem - env(safe-area-inset-bottom, 0px));
+      max-height: calc(100dvh - var(--nav-clearance) - 1.25rem - env(safe-area-inset-bottom, 0px));
       margin-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
     }
 

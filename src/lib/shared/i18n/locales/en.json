@@ -18,8 +18,8 @@
     "update": "Update",
     "yes": "Yes",
     "no": "No",
-    "desc": "DESC",
-    "asc": "ASC",
+    "desc": "Descending",
+    "asc": "Ascending",
     "loadFailed": "This panel could not load. Please retry.",
     "retry": "Retry"
   },
@@ -170,13 +170,13 @@
     "tabAbout": "About",
     "tabAgreement": "User Agreement",
     "tabPrivacy": "Privacy Policy",
-    "aboutTitle": "About",
-    "aboutText": "archimap is a map of architectural objects and a workspace for collecting, validating, and refining building data. The service combines an interactive map, building card, search by name, address, style, and architect, plus OpenStreetMap tag editing in one interface.",
-    "aboutTextExtended": "Users can find buildings, compare the current data, suggest updates, and review their edit history in the account area. Moderators and administrators get tools for field-level review, partial acceptance of edits, comments, user role management, and platform configuration.",
-    "aboutFeaturesTitle": "What the service includes",
-    "aboutFeatureMap": "A map with search, OSM tag filters, and a detailed building card.",
-    "aboutFeatureEdits": "User-submitted edits with a transparent moderation flow and edit history.",
-    "aboutFeatureAdmin": "Account and admin sections for edit review, access control, and service operations.",
+    "aboutTitle": "Architecture map",
+    "aboutText": "Search archimap by address, architect or style. Open a building to see its construction year, floor count and façade material.",
+    "aboutTextExtended": "Suggest corrections directly on a building. Track the review and read moderator comments in your account.",
+    "aboutFeaturesTitle": "Using the map",
+    "aboutFeatureMap": "Filter buildings by OpenStreetMap tags or choose a preset.",
+    "aboutFeatureEdits": "Turn on 3D in the map menu to view roof shapes and building parts.",
+    "aboutFeatureAdmin": "Compare the building details with the original OpenStreetMap tags.",
     "techTitle": "Technical information",
     "version": "Version",
     "commit": "Commit",
@@ -191,7 +191,7 @@
     "openSearch": "Open search",
     "openMenu": "Open menu",
     "closePanels": "Close popups",
-    "filterTitle": "OSM tag filters",
+    "filterTitle": "OSM filters",
     "closeFilter": "Close filter",
     "tagKey": "Tag key",
     "tagValue": "Tag value",
@@ -222,14 +222,14 @@
     "toggleTheme": "Toggle theme",
     "logout": "Sign out",
     "authTitle": "Sign in to archimap",
-    "authLoginSubtitle": "Sign in to save edits and track how moderation moves on your changes.",
-    "authSignupSubtitle": "Create an account to submit edits and keep your own change history.",
+    "authLoginSubtitle": "Sign in to suggest edits and follow their review.",
+    "authSignupSubtitle": "Create an account to contribute building details.",
     "authNoAccount": "No account yet?",
     "authHaveAccount": "Already have an account?",
     "authConfirmSubtitle": "Enter the confirmation code that we sent to your email.",
     "authResetSubtitle": "Request a reset link or enter the token directly if you already have it.",
     "authPasswordHint": "Password must be at least 8 characters long.",
-    "authLegalPrefix": "By clicking continue, you agree to our",
+    "authLegalPrefix": "By continuing, you agree to our",
     "authLegalAnd": "and",
     "confirmRegistration": "Registration confirmation",
     "confirmCode": "Confirm code",
@@ -352,7 +352,9 @@
     "filterTagKeysLoading": "Loading available tag keys...",
     "filterTagKeysEmpty": "No tag keys available yet.",
     "filterTagKeysLoadFailed": "Failed to load tag keys.",
-    "logoutFailed": "Sign out failed. The server has not confirmed the end of your session. Please retry."
+    "logoutFailed": "Sign out failed. The server has not confirmed the end of your session. Please retry.",
+    "removeLayer": "Remove layer",
+    "removeRule": "Remove condition"
   },
   "email": {
     "registration": {
@@ -408,7 +410,7 @@
   },
   "account": {
     "authRequiredTitle": "Sign in required",
-    "authRequiredText": "To access the account page, sign in from the header.",
+    "authRequiredText": "Open the menu in the top right and choose Sign in / Register.",
     "title": "Account",
     "subtitle": "Profile settings and edit history.",
     "tabs": {
@@ -446,7 +448,8 @@
       "moderationTitle": "Moderation status",
       "moderationText": "Notifications about approval or rejection.",
       "weeklyTitle": "Weekly summary",
-      "weeklyText": "Digest of your activity and new map objects."
+      "weeklyText": "Digest of your activity and new map objects.",
+      "unavailable": "Edit notifications are currently unavailable. Check the status under My edits."
     },
     "legal": {
       "title": "Legal information",
@@ -516,7 +519,9 @@
         "hint": "Read-only building groups already published to OSM.",
         "readOnly": "Read only",
         "readOnlyHelp": "This building group was already synchronized. It stays here for inspection only."
-      }
+      },
+      "statusShownGrouped": "Buildings on this page — {visible}. Total edits — {total}.",
+      "groupTitle": "Building edits"
     }
   },
   "admin": {
@@ -579,8 +584,10 @@
       "readOnly": "Read only",
       "disableEdit": "Disable editing",
       "enableEdit": "Enable editing",
-      "demoteAdmin": "Remove admin",
-      "promoteAdmin": "Make admin"
+      "demoteAdmin": "Remove admin role",
+      "promoteAdmin": "Make admin",
+      "retry": "Retry",
+      "noResults": "No users found. Check the search and filters."
     },
     "settings": {
       "masterOnly": "This section is available only for master admin.",
@@ -607,16 +614,16 @@
       "metricsToken": "Metrics Token",
       "metricsTokenRegenerate": "Regenerate",
       "metricsTokenGenerating": "Generating...",
-      "smtpTitle": "SMTP",
+      "smtpTitle": "SMTP server",
       "smtpUrl": "SMTP URL",
       "host": "Host",
       "port": "Port",
       "user": "User",
       "password": "Password",
       "passwordKeep": "Leave blank to keep current",
-      "from": "From",
-      "secure": "Secure",
-      "testEmail": "Test email",
+      "from": "Sender address",
+      "secure": "Secure connection",
+      "testEmail": "Test recipient",
       "smtpTest": "Test",
       "smtpSave": "Save SMTP",
       "saving": "Saving...",
@@ -628,11 +635,12 @@
       "smtpSaved": "SMTP saved",
       "smtpTesting": "Sending test...",
       "smtpTestSent": "Test email sent",
-      "smtpTestFailed": "Failed to send test email"
+      "smtpTestFailed": "Failed to send test email",
+      "baseUrlLabel": "Application URL"
     },
     "osm": {
       "title": "Send to OSM",
-      "subtitle": "Connect OSM OAuth2, review sync candidates, and publish merged local building state.",
+      "subtitle": "Review building changes before uploading to OpenStreetMap.",
       "connect": "Connect OSM",
       "connected": "Connected",
       "disconnected": "Disconnected",
@@ -695,7 +703,9 @@
         "sourceUpdatedAt": "Source snapshot",
         "syncSucceededAt": "Synced at",
         "syncChangesetId": "Changeset",
-        "syncError": "Last error"
+        "syncError": "Last error",
+        "diff": "Tag changes",
+        "noChanges": "No changes"
       },
       "status": {
         "loaded": "Loaded {count} sync candidates",
@@ -714,7 +724,8 @@
         "unsynced": "Unsynced",
         "cleaned": "Local overwrite cleaned up",
         "syncingState": "Syncing",
-        "detailLoadFailed": "Failed to load sync details"
+        "detailLoadFailed": "Failed to load sync details",
+        "syncFailed": "Sync failed"
       },
       "archive": {
         "title": "Synced archive",
@@ -743,7 +754,7 @@
       "confirmDelete": "Delete the rule for \"{style}\" and region mask \"{pattern}\"?",
       "defaults": {
         "title": "Built-in defaults",
-        "description": "These rules are baked into the application and are applied when no admin override matches.",
+        "description": "These rules apply where no regional override is set.",
         "global": "Global",
         "restricted": "Restricted",
         "globalHint": "Available in all regions by default",
@@ -830,7 +841,7 @@
       "map": {
         "badge": "Geofabrik + osmfr",
         "title": "Region map",
-        "description": "The map uses Geofabrik extracts for most countries, osmfr for fallback country coverage and Russia regions, and Geofabrik states for the US.",
+        "description": "Region data comes from Geofabrik and osmfr. In the US you can select individual states.",
         "loading": "Loading map regions...",
         "loadFailed": "Failed to load map regions",
         "legendMissing": "Not added",
@@ -838,28 +849,28 @@
         "legendFailed": "Import failed",
         "legendReady": "Synced",
         "selectionLabel": "Selected on map: {name}",
-        "selectionHint": "Click a region on the map to prepare a new draft."
+        "selectionHint": "Select an area on the map to add a region."
       },
       "filterTags": {
-        "title": "Filter tag allowlist",
-        "description": "Shows all OSM tags currently present in the local database. Checking a tag adds it to the public filter UI allowlist.",
+        "title": "Filter tags",
+        "description": "Choose which OpenStreetMap tags people can use to filter buildings on the map.",
         "source": "Source",
         "selectedCount": "Enabled: {count}",
         "availableCount": "Available in DB: {count}",
         "updatedAt": "Updated",
         "updatedBy": "Updated by",
         "empty": "No OSM tags are currently available for filtering. Wait for an import or filter-tag cache rebuild.",
-        "unsavedWarning": "There are unsaved allowlist changes. They will not affect public filters until you click \"Save allowlist\".",
+        "unsavedWarning": "Save the list to apply your changes to the map.",
         "pendingEnabled": "enabled, unsaved",
         "pendingDisabled": "disabled, unsaved",
-        "confirmDiscard": "There are unsaved filter tag allowlist changes. Leave without saving?",
+        "confirmDiscard": "Discard unsaved tag changes?",
         "resetDefaults": "Enable default important tags",
-        "save": "Save allowlist"
+        "save": "Save list"
       },
       "list": {
         "title": "Region list",
         "loading": "Loading regions...",
-        "empty": "No regions yet. Create the first region from the curated catalog map.",
+        "empty": "Select an area on the map to add the first region.",
         "updateStatus": "Upstream",
         "upstreamLatest": "Latest upstream",
         "lastSync": "Last sync",
@@ -876,17 +887,17 @@
       "form": {
         "editTitle": "Edit region",
         "newTitle": "New region",
-        "description": "Choose a region from the curated admin catalog map. The form stores its curated extract and sync settings.",
+        "description": "Enter the region name and synchronization settings.",
         "resetSelection": "Reset selection",
         "regionId": "Region ID",
         "regionName": "Region name",
         "regionNamePlaceholder": "Moscow Oblast",
         "slug": "Slug",
         "slugPlaceholder": "moscow-oblast",
-        "mapHint": "Click a region on the map to prefill this form with its curated extract metadata.",
-        "advancedTitle": "Sync Settings",
+        "mapHint": "Pick an area on the map to fill in the name and data source automatically.",
+        "advancedTitle": "Sync settings",
         "selectedExtract": "Selected extract",
-        "selectedExtractEmpty": "Select a curated catalog region on the map first",
+        "selectedExtractEmpty": "No map region selected",
         "sourceLayer": "Source layer",
         "sourceLayerPlaceholder": "buildings",
         "autoSyncIntervalHours": "Auto sync interval (hours)",
@@ -915,7 +926,8 @@
         "deleteRegion": "Delete region",
         "syncStageTitle": "Current stage",
         "syncStageProgressLabel": "Stage progress",
-        "syncStageWorking": "Working..."
+        "syncStageWorking": "Working...",
+        "chooseOnMap": "Choose on map"
       },
       "stage": {
         "starting": "Starting",
@@ -1133,7 +1145,8 @@
       "deleteConfirm": "Permanently delete edit {label}? This action cannot be undone.",
       "deleteDone": "Edit deleted",
       "deleteFailed": "Failed to delete edit"
-    }
+    },
+    "forbiddenHelp": "This section is for administrators. If you have access, check which account you are signed in with."
   },
   "errors": {
     "requestFailed": "Request failed: {status}",

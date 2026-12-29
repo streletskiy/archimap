@@ -109,7 +109,7 @@
 
 <section class="space-y-3 min-w-0">
   <div class="flex items-center justify-between gap-2">
-    <h4 class="text-sm font-semibold uppercase tracking-wide ui-text-muted">{$t('admin.data.list.title')}</h4>
+    <h4 class="text-base font-bold ui-text-strong">{$t('admin.data.list.title')}</h4>
     <span class="text-xs ui-text-subtle">{regions.length}</span>
   </div>
 
@@ -132,7 +132,7 @@
             <span class="shrink-0 h-6 w-[8ch] rounded-full bg-black/10 dark:bg-white/10"></span>
           </div>
 
-          <div class="data-region-meta mt-1.5 flex flex-wrap gap-2 text-xs ui-text-subtle">
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs ui-text-muted">
             <span class="h-6 w-[12ch] rounded-full bg-black/10 dark:bg-white/10"></span>
             <span class="h-6 w-[12ch] rounded-full bg-black/10 dark:bg-white/10"></span>
             <span class="h-6 w-[13ch] rounded-full bg-black/10 dark:bg-white/10"></span>
@@ -164,10 +164,10 @@
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                <p class="font-semibold ui-text-strong break-words truncate">{region.name}</p>
-                <span class="text-xs ui-text-subtle break-words">#{region.id} · {region.slug}</span>
+                <p class="font-semibold ui-text-strong [overflow-wrap:anywhere]">{region.name}</p>
+                <span class="text-xs ui-text-subtle [overflow-wrap:anywhere]">#{region.id} · {region.slug}</span>
               </div>
-              <p class="mt-0.5 text-xs ui-text-subtle break-words sm:truncate" title={extractSummary}>{extractSummary}</p>
+              <p class="mt-0.5 text-xs ui-text-subtle [overflow-wrap:anywhere]" title={extractSummary}>{extractSummary}</p>
             </div>
             <span
               class="badge-pill data-status-pill shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold"
@@ -175,20 +175,20 @@
             >
           </div>
 
-          <div class="data-region-meta mt-1.5 flex flex-wrap gap-2 text-xs ui-text-subtle">
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs ui-text-muted">
             <span class="badge-pill data-status-pill rounded-full px-2 py-1" data-tone={updateMeta.tone}>
               {$t('admin.data.list.updateStatus')}: {updateMeta.text}
             </span>
-            <span class="rounded-full ui-surface-soft px-2 py-1">{$t('admin.data.list.lastSync')}: {formatUiDate(region.lastSuccessfulSyncAt) || '---'}</span>
-            <span class="rounded-full ui-surface-soft px-2 py-1">{$t('admin.data.list.upstreamLatest')}: {formatUiDate(region.latestSourceDataUpdatedAt) || '---'}</span>
-            <span class="rounded-full ui-surface-soft px-2 py-1">{$t('admin.data.list.nextSync')}: {formatUiDate(region.nextSyncAt) || '---'}</span>
-            <span class="rounded-full ui-surface-soft px-2 py-1">{$t('admin.data.list.pmtilesSize')}: {controller.formatStorageBytes(region.pmtilesBytes)}</span>
-            <span class="rounded-full ui-surface-soft px-2 py-1">
+            <span class="py-1">{$t('admin.data.list.lastSync')}: {formatUiDate(region.lastSuccessfulSyncAt) || '---'}</span>
+            <span class="py-1">{$t('admin.data.list.upstreamLatest')}: {formatUiDate(region.latestSourceDataUpdatedAt) || '---'}</span>
+            <span class="py-1">{$t('admin.data.list.nextSync')}: {formatUiDate(region.nextSyncAt) || '---'}</span>
+            <span class="py-1">{$t('admin.data.list.pmtilesSize')}: {controller.formatStorageBytes(region.pmtilesBytes)}</span>
+            <span class="py-1">
               {$t('admin.data.list.dbSize')}: {region.dbBytesApproximate ? '~' : ''}{controller.formatStorageBytes(region.dbBytes)}
             </span>
-            <span class="rounded-full ui-surface-soft px-2 py-1">{controller.getRegionEnabledLabel(region.enabled)}</span>
+            <span class="py-1">{controller.getRegionEnabledLabel(region.enabled)}</span>
             {#if region.regionKind === 'country_aggregate' && Number(region.subregionCount || 0) > 0}
-              <span class="rounded-full ui-surface-soft px-2 py-1">
+              <span class="py-1">
                 {$t('admin.data.list.subregions')}: {Number(region.subregionCompletedCount || 0)} / {Number(region.subregionCount || 0)}
               </span>
             {/if}

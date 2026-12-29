@@ -1,16 +1,14 @@
 <script>
   import SearchIcon from '$lib/components/icons/SearchIcon.svelte';
   import { t, translateNow } from '$lib/i18n/index';
-  import { openSearchModal, requestSearch, resetSearchState, setSearchQuery } from '$lib/stores/search';
+  import { openSearchModal, requestSearch, resetSearchState, searchState, setSearchQuery } from '$lib/stores/search';
 
-  let { value = $bindable('') } = $props();
-
-  let activeSearchText = $derived(String(value || '').trim());
+  let activeSearchText = $derived(String($searchState.query || '').trim());
   let searchReady = $derived(activeSearchText.length >= 2);
 
   function submitSearch(event) {
     event.preventDefault();
-    const text = String(value || '').trim().slice(0, 120);
+    const text = String($searchState.query || '').trim().slice(0, 120);
     setSearchQuery(text);
     openSearchModal(text);
     requestSearch({ query: text, append: false });
@@ -18,7 +16,6 @@
 
   function onSearchInput(event) {
     const text = String(event.currentTarget.value || '').slice(0, 120);
-    value = text;
     setSearchQuery(text);
     if (String(text).trim().length === 0) {
       resetSearchState(translateNow('search.minChars'));
@@ -30,8 +27,10 @@
   <SearchIcon width="16" height="16" />
   <input
     type="search"
+    aria-label={$t('header.openSearch')}
     placeholder={$t('header.searchPlaceholder')}
-    bind:value
+    value={$searchState.query}
+    maxlength="120"
     oninput={onSearchInput}
   />
   {#if searchReady}
@@ -46,12 +45,19 @@
     gap: 0.65rem;
     min-width: 0;
     width: 100%;
-    height: 3rem;
+    height: 2.75rem;
     padding: 0.25rem 0.35rem 0.25rem 0.95rem;
     border: 1px solid var(--panel-border);
-    border-radius: 999px;
-    background: var(--panel-solid);
+    border-radius: var(--control-radius);
+    background: var(--ui-surface-soft);
+    transition: background-color 140ms, border-color 140ms, box-shadow 140ms;
     color: var(--muted);
+  }
+
+  .search:focus-within {
+    border-color: hsl(var(--ring));
+    background: var(--panel-solid);
+    box-shadow: 0 0 0 3px var(--accent-soft);
   }
 
   .search input {
@@ -70,9 +76,9 @@
 
   .search-submit {
     border: 0;
-    padding: 0.62rem 0.95rem;
-    border-radius: 999px;
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-brass) 100%);
+    padding: 0.42rem 0.85rem;
+    border-radius: var(--control-radius);
+    background: var(--accent);
     color: var(--accent-contrast);
     font-size: 0.8rem;
     font-weight: 700;

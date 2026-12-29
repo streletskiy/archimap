@@ -11,7 +11,7 @@
 
 <div class="form-row">
   {#if label}
-    <UiLabel className="text-[0.76rem] uppercase tracking-[0.08em] ui-text-muted" for={forId}>{label}</UiLabel>
+    <UiLabel className="text-sm leading-5 ui-text-body" for={forId}>{label}</UiLabel>
   {/if}
   {#if note}
     <p class="form-row-note">{note}</p>

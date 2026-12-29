@@ -687,7 +687,7 @@
     <p class="text-sm ui-text-muted">{editsStatus}</p>
 
     {#if showBulkSelection}
-      <div class="flex flex-wrap items-center gap-2 rounded-xl border ui-border ui-surface-base px-3 py-2 text-sm ui-text-body">
+      <div class="flex flex-wrap items-center gap-2 border-t ui-border pt-3 text-sm ui-text-body">
         <UiButton
           type="button"
           variant="secondary"
@@ -727,7 +727,7 @@
 
     <UiTable
       framed={false}
-      className="ui-table--mobile-wide [--ui-table-mobile-min-width:56rem] [--ui-table-mobile-identity-width:20rem]"
+      className="ui-table--edits"
     >
       <UiTableHeader>
         <UiTableRow className="hover:[&>th]:bg-transparent">
@@ -782,19 +782,19 @@
     />
 
     {#if archivedLoading || archivedError || archivedTotal > 0}
-      <details class="overflow-hidden rounded-xl border ui-border ui-surface-muted">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3">
+      <details class="overflow-hidden border-t ui-border">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 py-3">
           <div>
             <h4 class="text-sm font-semibold ui-text-strong">{$t('admin.edits.syncedArchiveTitle')}</h4>
             <p class="text-xs ui-text-muted">{$t('admin.edits.syncedArchiveHint')}</p>
           </div>
           <span class="text-xs ui-text-subtle">{archivedTotal}</span>
         </summary>
-        <div class="border-t ui-border p-3">
-          <UiScrollArea className="ui-scroll-surface rounded-xl" contentClassName="space-y-2 p-2">
+        <div class="border-t ui-border">
+          <UiScrollArea className="rounded-none">
             <UiTable
               framed={false}
-              className="ui-table--mobile-wide [--ui-table-mobile-min-width:52rem] [--ui-table-mobile-identity-width:20rem]"
+              className="ui-table--edits"
             >
               <UiTableHeader>
                 <UiTableRow className="hover:[&>th]:bg-transparent">

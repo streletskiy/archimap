@@ -453,7 +453,7 @@
 <section class="mt-3 flex flex-col space-y-4 rounded-2xl border ui-border ui-surface-base p-4 min-w-0 min-h-0 overflow-hidden">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div class="space-y-1">
-      <h3 class="text-base font-bold ui-text-strong">{$t('admin.osm.title')}</h3>
+      <h3 class="sr-only text-base font-bold ui-text-strong md:not-sr-only">{$t('admin.osm.title')}</h3>
       <p class="text-sm ui-text-muted">{$t('admin.osm.subtitle')}</p>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -469,7 +469,7 @@
   </div>
 
   <div class="grid gap-3 lg:grid-cols-3">
-    <article class="osm-summary-card rounded-xl p-3 text-sm ui-text-body lg:col-span-2">
+    <article class="osm-summary-card text-sm ui-text-body lg:col-span-2">
       <div class="flex flex-wrap items-center gap-2">
         <UiBadge variant={settings?.osm?.hasAccessToken ? 'success' : 'default'}>
           {settings?.osm?.hasAccessToken ? $t('admin.osm.connected') : $t('admin.osm.disconnected')}
@@ -481,7 +481,9 @@
       {#if settings?.osm?.connectedUser}
         <p class="mt-2 text-xs ui-text-subtle break-words">{settings.osm.connectedUser}</p>
       {/if}
-      <p class="mt-1 text-xs ui-text-subtle break-words">{settings?.oauth?.redirectUri || draft.redirectUri || '---'}</p>
+      {#if settings?.oauth?.redirectUri || draft.redirectUri}
+        <p class="mt-1 text-xs ui-text-subtle break-words">{settings?.oauth?.redirectUri || draft.redirectUri}</p>
+      {/if}
       {#if settings && !isOsmConnected() && !canStartOsmOAuth()}
         <p class="mt-2 text-xs ui-text-warning">{$t('admin.osm.list.connectConfigMissing')}</p>
       {/if}
@@ -489,20 +491,25 @@
         <p class="mt-2 text-sm ui-text-muted">{settingsStatus}</p>
       {/if}
     </article>
-    <article class="osm-summary-card rounded-xl p-3 text-sm ui-text-body">
-      <p><strong>{$t('admin.osm.settings.providerName')}:</strong> {settings?.osm?.providerName || '---'}</p>
-      <p><strong>{$t('admin.osm.settings.authBaseUrl')}:</strong> {settings?.osm?.authBaseUrl || '---'}</p>
-      <p><strong>{$t('admin.osm.settings.apiBaseUrl')}:</strong> {settings?.osm?.apiBaseUrl || '---'}</p>
-      <p><strong>{$t('admin.osm.settings.clientId')}:</strong> {settings?.osm?.clientId || '---'}</p>
-    </article>
+    {#if settings?.osm?.providerName || settings?.osm?.authBaseUrl || settings?.osm?.apiBaseUrl || settings?.osm?.clientId}
+      <article class="osm-summary-card text-sm ui-text-body">
+        <p><strong>{$t('admin.osm.settings.providerName')}:</strong> {settings?.osm?.providerName || '---'}</p>
+        <p><strong>{$t('admin.osm.settings.authBaseUrl')}:</strong> {settings?.osm?.authBaseUrl || '---'}</p>
+        <p><strong>{$t('admin.osm.settings.apiBaseUrl')}:</strong> {settings?.osm?.apiBaseUrl || '---'}</p>
+        <p><strong>{$t('admin.osm.settings.clientId')}:</strong> {settings?.osm?.clientId || '---'}</p>
+      </article>
+    {/if}
   </div>
 
   {#if isMasterAdmin}
-    <section class="osm-form-card space-y-3 rounded-2xl p-4">
-      <div class="flex items-center justify-between gap-2">
-        <h4 class="text-base font-bold ui-text-strong">{$t('admin.osm.settings.title')}</h4>
-        <span class="text-xs ui-text-subtle">{settings?.osm?.updatedAt || '---'}</span>
-      </div>
+    <details class="space-y-3 border-t ui-border pt-4" open={!isOsmConnected()}>
+      <summary class="text-base font-semibold ui-text-strong">
+        {$t('admin.osm.settings.title')}
+        {#if settings?.osm?.updatedAt}
+          <span class="ml-2 text-xs ui-text-subtle">{settings.osm.updatedAt}</span>
+        {/if}
+      </summary>
+
       <div class="grid gap-3 md:grid-cols-2">
         <label class="space-y-1 text-sm ui-text-body">
           <span>{$t('admin.osm.settings.providerName')}</span>
@@ -537,21 +544,18 @@
           {connectBusy ? $t('admin.osm.settings.connecting') : $t('admin.osm.connect')}
         </UiButton>
       </div>
-      {#if !isOsmConnected() && !canStartOsmOAuth()}
-        <p class="text-xs ui-text-warning">{$t('admin.osm.list.connectConfigMissing')}</p>
-      {/if}
-    </section>
+    </details>
   {:else}
     <p class="text-sm ui-text-muted">{$t('admin.osm.masterOnly')}</p>
   {/if}
 
   {#if isMasterAdmin}
-    <details class="overflow-hidden rounded-xl border ui-border ui-surface-muted">
-      <summary class="cursor-pointer list-none p-3">
-        <p class="text-sm font-semibold ui-text-strong">{$t('admin.osm.repair.title')}</p>
+    <details class="overflow-hidden border-t ui-border">
+      <summary class="cursor-pointer p-3">
+        <span class="text-sm font-semibold ui-text-strong">{$t('admin.osm.repair.title')}</span>
         <p class="mt-1 text-xs ui-text-muted">{$t('admin.osm.repair.hint')}</p>
       </summary>
-      <div class="space-y-3 border-t ui-border px-3 py-3">
+      <div class="space-y-3 pt-3">
         <label class="space-y-1 text-sm ui-text-body">
           <span>{$t('admin.osm.repair.plan')}</span>
           <UiTextarea
@@ -588,7 +592,7 @@
     </div>
 
     {#if isMasterAdmin && activeCandidates.length > 0}
-      <div class="flex flex-wrap items-center gap-2 rounded-xl border ui-border ui-surface-base px-3 py-2 text-sm ui-text-body">
+      <div class="flex flex-wrap items-center gap-2 border-t ui-border pt-3 text-sm ui-text-body">
         <UiButton type="button" variant="secondary" size="xs" onclick={selectAllCandidates} disabled={syncBusy || loading}>
           {$t('admin.osm.list.selectAll')}
         </UiButton>
@@ -612,8 +616,8 @@
     {/if}
 
     {#if activeLoading}
-      <div class="overflow-hidden rounded-xl border ui-border ui-surface-base">
-        <UiTable framed={false} className="ui-table--mobile-wide [--ui-table-mobile-min-width:64rem] [--ui-table-mobile-identity-width:20rem]">
+      <div class="overflow-hidden border-y ui-border">
+        <UiTable framed={false} className="ui-table--edits">
           <UiTableHeader>
             <UiTableRow className="hover:[&>th]:bg-transparent">
               {#if isMasterAdmin}
@@ -639,8 +643,8 @@
     {:else if activeCandidates.length === 0}
       <p class="rounded-xl border border-dashed ui-border-strong px-3 py-4 text-sm ui-text-subtle">{$t('admin.osm.list.empty')}</p>
     {:else}
-      <div class="overflow-hidden rounded-xl border ui-border ui-surface-base">
-        <UiTable framed={false} className="ui-table--mobile-wide [--ui-table-mobile-min-width:64rem] [--ui-table-mobile-identity-width:20rem]">
+      <div class="overflow-hidden border-y ui-border">
+        <UiTable framed={false} className="ui-table--edits">
           <UiTableHeader>
             <UiTableRow className="hover:[&>th]:bg-transparent">
               {#if isMasterAdmin}
@@ -690,18 +694,18 @@
     />
 
     {#if archivedLoading || archivedError || archivedTotal > 0}
-      <details class="overflow-hidden rounded-xl border ui-border ui-surface-muted">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3">
+      <details class="overflow-hidden border-t ui-border">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 py-3">
           <div>
             <p class="text-sm font-semibold ui-text-strong">{$t('admin.osm.archive.title')}</p>
             <p class="text-xs ui-text-muted">{$t('admin.osm.archive.hint')}</p>
           </div>
           <span class="text-xs ui-text-subtle">{archivedTotal}</span>
         </summary>
-        <div class="space-y-3 border-t ui-border px-3 py-3">
+        <div class="space-y-3 pt-3">
           {#if archivedLoading}
-            <div class="overflow-hidden rounded-xl border ui-border ui-surface-base">
-              <UiTable framed={false} className="ui-table--mobile-wide [--ui-table-mobile-min-width:60rem] [--ui-table-mobile-identity-width:20rem]">
+            <div class="overflow-hidden border-y ui-border">
+              <UiTable framed={false} className="ui-table--edits">
                 <UiTableHeader>
                   <UiTableRow className="hover:[&>th]:bg-transparent">
                     <UiTableHead>{$t('admin.edits.tableObject')}</UiTableHead>
@@ -722,8 +726,8 @@
           {:else if archivedCandidates.length === 0}
             <p class="rounded-xl border border-dashed ui-border-strong px-3 py-4 text-sm ui-text-subtle">{$t('admin.osm.archive.empty')}</p>
           {:else}
-            <div class="overflow-hidden rounded-xl border ui-border ui-surface-base">
-              <UiTable framed={false} className="ui-table--mobile-wide [--ui-table-mobile-min-width:60rem] [--ui-table-mobile-identity-width:20rem]">
+            <div class="overflow-hidden border-y ui-border">
+              <UiTable framed={false} className="ui-table--edits">
                 <UiTableHeader>
                   <UiTableRow className="hover:[&>th]:bg-transparent">
                     <UiTableHead>{$t('admin.edits.tableObject')}</UiTableHead>
@@ -780,10 +784,7 @@
 </section>
 
 <style>
-  .osm-summary-card,
-  .osm-form-card {
-    border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-soft);
-  }
+  .osm-summary-card { overflow-wrap: anywhere; }
+  .osm-summary-card:only-child { grid-column: 1 / -1; }
+
 </style>

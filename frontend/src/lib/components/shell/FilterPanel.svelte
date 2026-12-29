@@ -1,4 +1,5 @@
 <script>
+  import { prefersReducedMotion } from 'svelte/motion';
   import { onDestroy, onMount } from 'svelte';
   import { fly } from 'svelte/transition';
 
@@ -128,6 +129,7 @@
       : [];
     const rules = activeRules.slice(0, 2);
     if (rules.length === 0) return modeLabel;
+    if (rules.length === 1 && layer.mode === 'layer') return describeRule(rules[0]);
     const suffix = activeRules.length > rules.length ? ` +${activeRules.length - rules.length}` : '';
     return `${modeLabel} · ${rules.map((rule) => describeRule(rule)).join(' · ')}${suffix}`;
   }
@@ -244,12 +246,10 @@
     id="filter-shell"
     data-testid="filter-panel"
     class="filter-panel"
-    in:fly={{ x: -10, y: -8, duration: 190, opacity: 0.2 }}
-    out:fly={{ x: -10, y: -8, duration: 170, opacity: 0.2 }}
+    out:fly={{ x: -10, y: -8, duration: prefersReducedMotion.current ? 0 : 170, opacity: 0.2 }}
   >
     <div class="panel-head">
       <div>
-        <p class="ui-kicker">OSM</p>
         <h4>{$t('header.filterTitle')}</h4>
       </div>
       <UiButton
@@ -263,70 +263,74 @@
       </UiButton>
     </div>
 
-    <div class="filter-runtime" data-filter-runtime-status={$buildingFilterRuntime.statusCode}>
-      <strong>{$t('header.filterStatus.label')}: {getFilterRuntimeLabel($buildingFilterRuntime)}</strong>
-      <span>{getFilterRuntimeStats($buildingFilterRuntime)}</span>
-      {#if activeFilterCount > 0}
-        <div class="filter-preview-list">
-          {#each filterPreviewLayers as layer (layer.id)}
-            <span class="ui-chip layer-pill" style:--layer-color={layer.color}>
-              {describeLayer(layer)}
-            </span>
-          {/each}
-          {#if activeFilterCount > filterPreviewLayers.length}
-            <span class="ui-chip layer-pill">+{activeFilterCount - filterPreviewLayers.length}</span>
+    <div class="filter-body">
+      {#if activeFilterCount || $buildingFilterRuntime.statusCode !== 'idle'}
+        <div role="status" class="filter-runtime" data-filter-runtime-status={$buildingFilterRuntime.statusCode}>
+          <strong>{$t('header.filterStatus.label')}: {getFilterRuntimeLabel($buildingFilterRuntime)}</strong>
+          <span>{getFilterRuntimeStats($buildingFilterRuntime)}</span>
+          {#if activeFilterCount > 0}
+            <div class="filter-preview-list">
+              {#each filterPreviewLayers as layer (layer.id)}
+                <span class="ui-chip layer-pill layer-preview" style:--layer-color={layer.color}>
+                  {describeLayer(layer)}
+                </span>
+              {/each}
+              {#if activeFilterCount > filterPreviewLayers.length}
+                <span class="ui-chip layer-pill">+{activeFilterCount - filterPreviewLayers.length}</span>
+              {/if}
+            </div>
           {/if}
         </div>
       {/if}
-    </div>
 
-    <div class="preset-section">
-      <div class="preset-head">
-        <span class="section-label">{$t('header.presets.title')}</span>
-      </div>
-      {#if filterPresetsError}
-        <p class="text-xs text-red-600">{filterPresetsError}</p>
-      {/if}
-      {#if filterPresetsLoading && filterPresets.length === 0}
-        <p class="text-xs ui-text-subtle">{$t('header.presets.loading')}</p>
-      {:else if filterPresets.length === 0}
-        <p class="text-xs ui-text-subtle">{$t('header.presets.empty')}</p>
-      {:else}
-        <div class="preset-list">
-          {#each filterPresets as preset (preset.id)}
-            <UiButton
-              type="button"
-              variant="secondary"
-              size="xs"
-              onclick={() => applyPreset(preset)}
-            >
-              {getPresetLabel(preset)}
-            </UiButton>
-          {/each}
+      <div class="preset-section">
+        <div class="preset-head">
+          <span class="section-label">{$t('header.presets.title')}</span>
         </div>
-      {/if}
-    </div>
+        {#if filterPresetsError}
+          <p class="text-xs text-red-600">{filterPresetsError}</p>
+        {/if}
+        {#if filterPresetsLoading && filterPresets.length === 0}
+          <p class="text-xs ui-text-subtle">{$t('header.presets.loading')}</p>
+        {:else if filterPresets.length === 0}
+          <p class="text-xs ui-text-subtle">{$t('header.presets.empty')}</p>
+        {:else}
+          <div class="preset-list">
+            {#each filterPresets as preset (preset.id)}
+              <UiButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                onclick={() => applyPreset(preset)}
+              >
+                {getPresetLabel(preset)}
+              </UiButton>
+            {/each}
+          </div>
+        {/if}
+      </div>
 
-    <FilterLayersEditor
-      layers={draftLayers}
-      {filterTagKeys}
-      {filterTagKeysLoading}
-      {filterTagKeysError}
-      selectContentClassName="ui-floating-layer-map-filter max-h-72"
-      colorPickerContentClassName="ui-floating-layer-map-filter"
-      addLayerButtonLabel={$t('header.addLayer')}
-      addLayerButtonTestId="filter-add-layer-button"
-      loadingTagKeysLabel={$t('header.filterTagKeysLoading')}
-      emptyTagKeysLabel={$t('header.filterTagKeysEmpty')}
-      onchange={handleEditorChange}
-    />
+      <FilterLayersEditor
+        layers={draftLayers}
+        {filterTagKeys}
+        {filterTagKeysLoading}
+        {filterTagKeysError}
+        selectContentClassName="ui-floating-layer-map-filter max-h-72"
+        colorPickerContentClassName="ui-floating-layer-map-filter"
+        addLayerButtonLabel={$t('header.addLayer')}
+        addLayerButtonTestId="filter-add-layer-button"
+        loadingTagKeysLabel={$t('header.filterTagKeysLoading')}
+        emptyTagKeysLabel={$t('header.filterTagKeysEmpty')}
+        onchange={handleEditorChange}
+      />
+    </div>
 
     <div class="filter-actions">
       <UiButton
         type="button"
         data-testid="filter-reset-button"
         variant="secondary"
-        size="xs"
+        size="sm"
         onclick={resetFilters}
       >
         {$t('header.resetRules')}
@@ -334,7 +338,7 @@
       <UiButton
         type="button"
         data-testid="filter-apply-button"
-        size="xs"
+        size="sm"
         onclick={applyFilters}
       >
         {$t('header.applyRules')}
@@ -352,14 +356,15 @@
     width: min(39rem, calc(100vw - 1.5rem));
     max-height: min(42rem, calc(100vh - 7rem));
     max-height: min(42rem, calc(100dvh - 7rem - env(safe-area-inset-bottom, 0px)));
-    overflow: auto;
+    overflow: hidden;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 0.8rem;
+    padding: 1rem;
     display: grid;
     gap: 0.8rem;
     border: 1px solid var(--panel-border);
-    border-radius: 1.2rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
     pointer-events: auto;
@@ -375,18 +380,17 @@
 
   .panel-head h4 {
     margin: 0.18rem 0 0;
+    font-weight: 700;
     color: var(--fg-strong);
-    font-size: 1rem;
+    font-size: 1.15rem;
   }
 
   .filter-runtime {
     display: grid;
     gap: 0.35rem;
-    padding: 0.75rem 0.85rem;
-    border-radius: 1rem;
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--panel-border));
-    background: color-mix(in srgb, var(--accent-soft) 76%, var(--panel-solid));
-    color: var(--accent-ink);
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--panel-border);
+    color: var(--muted-strong);
     font-size: 0.78rem;
     line-height: 1.35;
   }
@@ -397,28 +401,66 @@
 
   .filter-runtime[data-filter-runtime-status='too_many_matches'],
   .filter-runtime[data-filter-runtime-status='truncated'] {
-    border-color: var(--ui-map-filter-warning-border);
+    padding: 0.6rem;
+    border-radius: var(--control-radius);
+    border: 1px solid var(--ui-map-filter-warning-border);
     background: var(--ui-map-filter-warning-bg);
     color: var(--ui-map-filter-warning-text);
   }
 
   .filter-runtime[data-filter-runtime-status='invalid'] {
-    border-color: var(--ui-map-filter-danger-border);
+    padding: 0.6rem;
+    border-radius: var(--control-radius);
+    border: 1px solid var(--ui-map-filter-danger-border);
     background: var(--ui-map-filter-danger-bg);
     color: var(--ui-map-filter-danger-text);
   }
 
-  .filter-preview-list,
-  .preset-list,
+  .filter-body {
+    display: grid;
+    gap: 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0.2rem;
+    margin: -0.2rem;
+  }
+
+  .preset-list, .filter-preview-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
   .filter-actions {
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--panel-border);
+    justify-content: flex-end;
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
   }
 
   .layer-pill {
-    border-left: 0.26rem solid var(--layer-color, var(--accent));
-    background: var(--panel-solid);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 0.32rem 0.4rem;
+    gap: 0.25rem;
+  }
+
+  .layer-preview {
+    background: color-mix(in srgb, var(--layer-color) 10%, var(--panel-solid));
+    border-color: color-mix(in srgb, var(--layer-color) 35%, var(--panel-border));
+    color: var(--fg-strong);
+  }
+
+  .layer-preview::before {
+    content: '';
+    flex: none;
+    width: 0.55rem;
+    height: 0.55rem;
+    background: var(--layer-color);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%);
   }
 
   .preset-section {
@@ -446,9 +488,12 @@
       right: auto;
       left: 0.5rem;
       width: calc(100vw - 1rem);
-      max-height: min(42rem, calc(100vh - 7rem));
-      max-height: min(42rem, calc(100dvh - 7rem - env(safe-area-inset-bottom, 0px)));
+      max-height: min(42rem, calc(100dvh - var(--nav-clearance) - 1.25rem - env(safe-area-inset-bottom, 0px)));
       margin-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .filter-actions :global(.ui-button) {
+      flex: 1;
     }
 
     .preset-head {

@@ -1,6 +1,6 @@
 <script>
-  import { Dialog as DialogRoot, DialogContent, DialogDescription, DialogTitle } from '$lib/components/ui/dialog';
-  import { UiButton, UiInput } from '$lib/components/base';
+  import { UiButton, UiInput, UiDialog } from '$lib/components/base';
+  import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
   import { formatUiDate } from '$lib/utils/edit-ui';
   import { t } from '$lib/i18n/index';
 
@@ -23,15 +23,24 @@
   } = $props();
 </script>
 
-<DialogRoot bind:open={editorDialogOpen}>
+<UiDialog.Root bind:open={editorDialogOpen}>
   {#if editorStyleKey}
-    <DialogContent class="style-editor-dialog border ui-border p-0 sm:max-w-2xl">
+    <UiDialog.Content showCloseButton={false} class="style-editor-dialog border ui-border p-0 sm:max-w-2xl">
+      <UiButton
+        size="close"
+        variant="secondary"
+        aria-label={$t('common.close')}
+        className="absolute right-3 top-3 z-10"
+        onclick={() => (editorDialogOpen = false)}
+      >
+        <CloseIcon class="ui-close-icon" />
+      </UiButton>
       <div class="style-editor-dialog-surface space-y-5 p-5">
-        <div class="space-y-2 pr-8">
-          <DialogTitle class="text-base font-bold ui-text-strong">{$t('admin.styles.inline.editorDialogTitle')}</DialogTitle>
-          <DialogDescription class="text-sm ui-text-muted">
+        <div class="space-y-2 pr-10">
+          <UiDialog.Title class="text-base font-bold ui-text-strong">{$t('admin.styles.inline.editorDialogTitle')}</UiDialog.Title>
+          <UiDialog.Description class="text-sm ui-text-muted">
             {$t('admin.styles.inline.selectedStyle')}: <span class="font-medium ui-text-strong">{editorStyleLabel}</span>
-          </DialogDescription>
+          </UiDialog.Description>
 
           <div class="flex flex-wrap gap-2 text-xs ui-text-subtle">
             <span class="rounded-full ui-surface-soft px-2 py-1">
@@ -43,7 +52,7 @@
           </div>
 
           {#if editorStyleRule}
-            <div class="rounded-xl ui-surface-soft px-3 py-2 text-sm ui-text-muted">
+            <div class="text-sm ui-text-muted">
               {#if editorStyleRule.isGlobal}
                 {$t('admin.styles.defaults.globalHint')}
               {:else}
@@ -62,7 +71,7 @@
           {/if}
         </div>
 
-        <section class="style-editor-card rounded-2xl p-4">
+        <section class="border-y ui-border py-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="space-y-1">
               <h5 class="font-semibold ui-text-strong">
@@ -160,13 +169,13 @@
           </div>
 
           {#if editorStyleOverrides.length === 0}
-            <p class="rounded-xl border border-dashed ui-border-strong px-3 py-4 text-sm ui-text-subtle">
+            <p class="text-sm ui-text-subtle">
               {$t('admin.styles.inline.noOverrides')}
             </p>
           {:else}
             <div class="space-y-2">
               {#each editorStyleOverrides as override (`style-dialog-override-${override.id}`)}
-                <div class="style-override-inline-card">
+                <div class="border-t ui-border pt-3">
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0 space-y-1">
                       <div class="flex flex-wrap items-center gap-2">
@@ -208,24 +217,17 @@
           {/if}
         </section>
       </div>
-    </DialogContent>
+    </UiDialog.Content>
   {/if}
-</DialogRoot>
+</UiDialog.Root>
 
 <style>
   .style-editor-dialog-surface {
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-md);
     background: var(--panel-solid);
-  }
-
-  .style-editor-card,
-  .style-override-inline-card {
-    border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-soft);
-  }
-
-  .style-override-inline-card {
-    padding: 0.8rem 0.9rem;
   }
 
   .style-override-pill[data-tone='allow'] {

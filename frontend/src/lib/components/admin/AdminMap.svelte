@@ -355,4 +355,4 @@
   });
 </script>
 
-<div class="h-[36vh] min-h-[260px] overflow-hidden rounded-xl border ui-border" bind:this={mapEl}></div>
+<div class="edits-map overflow-hidden rounded-xl border ui-border" bind:this={mapEl}></div>

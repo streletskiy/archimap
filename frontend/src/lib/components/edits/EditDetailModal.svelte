@@ -86,13 +86,9 @@
         </div>
       </div>
 
-      <div class="edit-detail-body">
-        <UiScrollArea className="ui-scroll-surface h-full">
-          <div class="edit-detail-body-content">
-            {@render children?.()}
-          </div>
-        </UiScrollArea>
-      </div>
+      <UiScrollArea className="rounded-none" contentClassName="py-1 pl-1 pr-3">
+        {@render children?.()}
+      </UiScrollArea>
     </div>
   </div>
 {/if}
@@ -123,7 +119,7 @@
   .edit-detail-modal {
     position: relative;
     z-index: 1;
-    width: min(72rem, calc(100vw - (var(--edit-detail-gap) * 2)));
+    width: min(61rem, calc(100vw - (var(--edit-detail-gap) * 2)));
     height: min(48rem, calc(100vh - var(--edit-detail-top-gap) - var(--edit-detail-bottom-gap)));
     height: min(48rem, calc(100dvh - var(--edit-detail-top-gap) - var(--edit-detail-bottom-gap)));
     max-height: calc(100vh - var(--edit-detail-top-gap) - var(--edit-detail-bottom-gap));
@@ -131,13 +127,17 @@
     min-height: 0;
     overflow: hidden;
     display: grid;
-    grid-template-rows: clamp(12rem, 30vh, 16rem) minmax(0, 1fr);
+    grid-template-rows: clamp(9rem, 23vh, 13rem) minmax(0, 1fr);
     gap: 0.9rem;
     padding: 0.95rem;
     border: 1px solid var(--panel-border);
-    border-radius: 1.45rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
+  }
+
+  .edit-detail-modal:focus {
+    outline: none;
   }
 
   .edit-detail-map-shell {
@@ -145,7 +145,7 @@
     min-height: 0;
     overflow: hidden;
     border: 1px solid var(--panel-border);
-    border-radius: 1.15rem;
+    border-radius: var(--radius-md);
     background: var(--bg-muted);
   }
 
@@ -178,25 +178,6 @@
     font-weight: 800;
     line-height: 1.25;
     box-shadow: var(--shadow-soft);
-  }
-
-  .edit-detail-body {
-    min-height: 0;
-    border: 1px solid var(--panel-border);
-    border-radius: 1.15rem;
-    background: var(--panel-solid);
-  }
-
-  .edit-detail-body :global([data-slot='scroll-area']),
-  .edit-detail-body :global([data-slot='scroll-area-viewport']) {
-    min-width: 0;
-  }
-
-  .edit-detail-body-content {
-    display: grid;
-    gap: 0.9rem;
-    min-width: 0;
-    padding: 0.8rem;
   }
 
   :global(.edit-detail-flow) {
@@ -247,10 +228,6 @@
       font-size: 0.96rem;
       max-width: calc(100% - 3.5rem);
       padding: 0.45rem 0.65rem;
-    }
-
-    .edit-detail-body-content {
-      padding: 0.65rem;
     }
 
     :global(.edit-detail-flow) {

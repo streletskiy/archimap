@@ -31,6 +31,12 @@
     ? regions.find((item) => Number(item?.id || 0) === Number($regionDraft.id)) || null
     : null);
   let initialLoadRequested = $state();
+  let regionMap = $state(null);
+
+  function chooseRegion() {
+    regionMap?.focus({ preventScroll: true });
+    regionMap?.scrollIntoView({ block: 'center' });
+  }
 
   $effect.pre(() => {
     if (isMasterAdmin && !initialLoadRequested && !$initialized) {
@@ -46,7 +52,7 @@
   <section class="mt-3 flex flex-col space-y-4 rounded-2xl border ui-border ui-surface-base p-4 min-w-0 min-h-0 overflow-hidden">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">
-        <h3 class="text-base font-bold ui-text-strong">{$t('admin.data.title')}</h3>
+        <h3 class="sr-only text-base font-bold ui-text-strong md:not-sr-only">{$t('admin.data.title')}</h3>
         <p class="text-sm ui-text-muted">{$t('admin.data.subtitle')}</p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -61,8 +67,7 @@
         </UiButton>
         <UiButton
           type="button"
-          variant="secondary"
-          size="xs"
+          size="sm"
           onclick={controller.startNewRegionDraft}
           disabled={$regionSaving || $regionDeleting || $regionSyncBusy}
         >
@@ -71,35 +76,37 @@
       </div>
     </div>
 
-    <div class="grid gap-3">
-      <article class="data-summary-card rounded-xl p-3 text-sm ui-text-body">
-        <p><strong>{$t('admin.data.summary.regionsCountLabel')}:</strong> {regions.length}</p>
-        <p><strong>{$t('admin.data.summary.totalPmtilesSizeLabel')}:</strong> {controller.formatStorageBytes($storageSummary.totalPmtilesBytes)}</p>
-        <p>
-          <strong>{$t('admin.data.summary.totalDbSizeLabel')}:</strong>
-          {$storageSummary.totalDbBytesApproximate ? '~' : ''}{controller.formatStorageBytes($storageSummary.totalDbBytes)}
-        </p>
-      </article>
-    </div>
-
-    <AdminDataRegionMap
-      {controller}
-      {regions}
-      draft={$regionDraft}
-      selectedRegionId={$selectedDataRegionId}
-      disabled={$regionSaving || $regionDeleting || $regionSyncBusy}
-    />
+    <article class="data-summary-card text-sm ui-text-body">
+      <p><strong>{$t('admin.data.summary.regionsCountLabel')}:</strong> {regions.length}</p>
+      <p><strong>{$t('admin.data.summary.totalPmtilesSizeLabel')}:</strong> {controller.formatStorageBytes($storageSummary.totalPmtilesBytes)}</p>
+      <p>
+        <strong>{$t('admin.data.summary.totalDbSizeLabel')}:</strong>
+        {$storageSummary.totalDbBytesApproximate ? '~' : ''}{controller.formatStorageBytes($storageSummary.totalDbBytes)}
+      </p>
+    </article>
 
     {#if $dataStatus}
       <p class="text-sm ui-text-muted">{$dataStatus}</p>
     {/if}
 
-    <AdminDataRegionList
-      {controller}
-      {regions}
-      selectedDataRegionId={$selectedDataRegionId}
-      dataLoading={$dataLoading}
-    />
+    <div class="grid min-w-0 items-start gap-5 border-t ui-border pt-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div class="region-map" bind:this={regionMap} tabindex="-1">
+        <AdminDataRegionMap
+          {controller}
+          {regions}
+          draft={$regionDraft}
+          selectedRegionId={$selectedDataRegionId}
+          disabled={$regionSaving || $regionDeleting || $regionSyncBusy}
+        />
+      </div>
+
+      <AdminDataRegionList
+        {controller}
+        {regions}
+        selectedDataRegionId={$selectedDataRegionId}
+        dataLoading={$dataLoading}
+      />
+    </div>
 
     <AdminDataRegionModal
       open={$regionEditorOpen}
@@ -120,14 +127,27 @@
       dataStatus={$dataStatus}
       closeDisabled={$regionSaving || $regionDeleting || $regionSyncBusy}
       onClose={controller.closeRegionEditor}
+      onChooseRegion={chooseRegion}
     />
   </section>
 {/if}
 
 <style>
+  .region-map {
+    min-width: 0;
+    scroll-margin-top: calc(var(--nav-clearance) + 1rem);
+  }
+
+  .region-map:focus {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: -2px;
+    border-radius: var(--radius-lg);
+  }
+
   .data-summary-card {
-    border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-soft);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    font-variant-numeric: tabular-nums;
   }
 </style>

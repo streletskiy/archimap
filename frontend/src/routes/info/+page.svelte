@@ -1,10 +1,13 @@
 <script>
+  import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+  import FileTextIcon from '@lucide/svelte/icons/file-text';
+  import InfoIcon from '@lucide/svelte/icons/info';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { goto } from '$app/navigation';
   import { createPageStore } from '$lib/stores/page.svelte';
   import { buildInfoUrl, resolveInfoTabFromUrl } from '$lib/client/section-routes';
-  import { UiBadge, UiTabsNav } from '$lib/components/base';
+  import { UiTabsNav } from '$lib/components/base';
   import PortalFrame from '$lib/components/shell/PortalFrame.svelte';
   import { t } from '$lib/i18n/index';
   import { marked } from 'marked';
@@ -62,32 +65,17 @@
     };
   });
   let infoTabs = $derived([
-    { value: 'about', label: $t('info.tabAbout') },
-    { value: 'agreement', label: $t('info.tabAgreement') },
-    { value: 'privacy', label: $t('info.tabPrivacy') }
+    { value: 'about', icon: InfoIcon, label: $t('info.tabAbout') },
+    { value: 'agreement', icon: FileTextIcon, label: $t('info.tabAgreement') },
+    { value: 'privacy', icon: ShieldCheckIcon, label: $t('info.tabPrivacy') }
   ]);
 </script>
 
-<PortalFrame title={$t('info.title')} description={$t('info.subtitle')}>
+<PortalFrame title={$t('info.title')} shellClass="portal-shell-compact">
   {#snippet meta()}
 
-      <UiBadge
-        variant="accent"
-        className="max-w-full flex-col items-start justify-start whitespace-normal break-words text-left gap-0.5 sm:flex-row sm:items-center sm:gap-1"
-      >
-        <strong>{$t('info.version')}:</strong>
-        <span class="min-w-0 whitespace-normal break-words">{APP_VERSION_DISPLAY}</span>
-      </UiBadge>
-      <UiBadge
-        variant="outline"
-        href={APP_REPO_URL}
-        className="max-w-full whitespace-normal break-words"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {APP_REPO_URL}
-      </UiBadge>
-
+      <span>{$t('info.version')} {APP_VERSION_DISPLAY}</span>
+    <a href={APP_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
   {/snippet}
 
   <UiTabsNav bind:value={activeTab} items={infoTabs} onchange={() => replaceInfoUrl(activeTab)} />
@@ -111,17 +99,18 @@
     </section>
   {:else if activeTab === 'agreement'}
     <section class="legal-shell mt-4">
-      <div class="legal-markdown text-sm leading-7 ui-text-body">{@html agreementHtml}</div>
+      <div class="legal-markdown ui-text-body">{@html agreementHtml}</div>
     </section>
   {:else}
     <section class="legal-shell mt-4">
-      <div class="legal-markdown text-sm leading-7 ui-text-body">{@html privacyHtml}</div>
+      <div class="legal-markdown ui-text-body">{@html privacyHtml}</div>
     </section>
   {/if}
 </PortalFrame>
 
 <style>
   .about-copy {
+    padding: clamp(1rem, 4vw, 2.5rem);
     display: grid;
     gap: 0.9rem;
   }
@@ -133,7 +122,7 @@
     font-weight: 800;
   }
 
-  .about-copy p {
+  .about-copy p:not(.ui-kicker) {
     margin: 0;
     color: var(--muted-strong);
     font-size: 0.98rem;
@@ -144,11 +133,13 @@
   .about-features {
     display: grid;
     gap: 0.55rem;
-    padding-top: 0.35rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--panel-border);
   }
 
   .about-list {
     margin: 0;
+    list-style: disc;
     padding-left: 1.2rem;
     color: var(--muted-strong);
     display: grid;
@@ -157,14 +148,18 @@
   }
 
   .legal-shell {
-    padding: 1.2rem 1.25rem;
+    padding: clamp(1.25rem, 4vw, 3rem);
     border: 1px solid var(--panel-border);
-    border-radius: 1.35rem;
+    border-radius: var(--radius-md);
     background: var(--panel-solid);
-    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.06);
+    box-shadow: var(--shadow-soft);
   }
 
   .legal-markdown {
+    max-width: 77ch;
+    margin-inline: auto;
+    font-size: 1rem;
+    line-height: 1.72;
     min-width: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
@@ -180,7 +175,8 @@
   }
 
   .legal-markdown :global(h1) {
-    font-size: 1.3rem;
+    margin-top: 0;
+    font-size: 1.5rem;
     font-weight: 800;
   }
 
@@ -202,6 +198,7 @@
   .legal-markdown :global(ul),
   .legal-markdown :global(ol) {
     margin: 0.65rem 0;
+    list-style: disc;
     padding-left: 1.2rem;
   }
 

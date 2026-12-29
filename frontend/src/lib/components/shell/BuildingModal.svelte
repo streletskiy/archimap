@@ -1,4 +1,5 @@
 <script>
+  import { prefersReducedMotion } from 'svelte/motion';
   import { tick } from 'svelte';
   import { createPageStore } from '$lib/stores/page.svelte';
   import { fade, fly } from 'svelte/transition';
@@ -29,7 +30,6 @@
     resolveDisplayBuildingStyle
   } from '$lib/utils/building-mapper';
   import {
-    formatDisplayText,
     pickFirstText
   } from '$lib/utils/text';
 
@@ -500,8 +500,8 @@
 {#if $buildingModalOpen}
   <div
     class="backdrop"
-    in:fade={{ duration: 160 }}
-    out:fade={{ duration: 150 }}
+    in:fade={{ duration: prefersReducedMotion.current ? 0 : 160 }}
+    out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
   >
     <div
       id="building-modal"
@@ -512,8 +512,8 @@
       aria-labelledby="building-modal-title"
       tabindex="-1"
       onkeydown={closeOnKeydown}
-      in:fly={{ x: 22, y: -4, duration: 220, opacity: 0.18 }}
-      out:fly={{ x: 22, y: -4, duration: 180, opacity: 0.18 }}
+      in:fly={{ x: 22, y: -4, duration: prefersReducedMotion.current ? 0 : 220, opacity: 0.18 }}
+      out:fly={{ x: 22, y: -4, duration: prefersReducedMotion.current ? 0 : 180, opacity: 0.18 }}
     >
       <header class="modal-header">
         <div class="modal-header-copy">
@@ -569,11 +569,11 @@
       </header>
 
       {#if hasReadyDetails}
-        {#if hasOverviewContent}
+        {#if hasOverviewContent && !canEditForm}
           <section class="overview-card">
             <div class="overview-head">
               <div>
-                <h4>{$t('buildingModal.title')}</h4>
+                <h4>{pickFirstText(form.name, archiInfo.name) || $t('buildingModal.title')}</h4>
                 {#if displayDescription}
                   <p>{displayDescription}</p>
                 {/if}
@@ -1071,36 +1071,6 @@
             <p class="warning">{$t('buildingModal.editDenied')}</p>
           {/if}
 
-          <section class="read-grid">
-            {#if !selectionState.isBulkSelection}
-              <article class="read-card">
-                <span>{$t('buildingModal.osmKey')}</span>
-                <strong>{buildingKey}</strong>
-              </article>
-            {/if}
-
-            {#if !selectionState.isBulkSelection}
-              <article class="read-card">
-                <span>{$t('search.address')}</span>
-                <strong>{formatDisplayText(displayAddress)}</strong>
-              </article>
-            {/if}
-
-            {#each summaryItems as item}
-              <article class="read-card">
-                <span>{item.label}</span>
-                <strong>{item.value}</strong>
-              </article>
-            {/each}
-
-            {#if displayDescription}
-              <article class="read-card read-card-wide">
-                <span>{$t('buildingModal.description')}</span>
-                <strong>{formatDisplayText(displayDescription)}</strong>
-              </article>
-            {/if}
-          </section>
-
           {#if !selectionState.isBulkSelection}
             <details class="osm-tags">
               <summary>{$t('buildingModal.osmTagsTitle')} ({osmTagEntries.length})</summary>
@@ -1128,7 +1098,7 @@
 
 <style>
   .backdrop {
-    --building-modal-top-gap: calc(var(--desktop-nav-clearance) + 0.55rem);
+    --building-modal-top-gap: calc(var(--nav-clearance) + 0.55rem);
     --building-modal-side-gap: 0.75rem;
     --building-modal-bottom-gap: calc(0.75rem + env(safe-area-inset-bottom, 0px));
     position: fixed;
@@ -1149,25 +1119,35 @@
   .modal {
     position: relative;
     z-index: 1;
-    width: min(46vw, 54rem);
+    width: min(44vw, 40rem);
     max-width: calc(100vw - 1.5rem);
-    height: calc(100vh - var(--building-modal-top-gap) - var(--building-modal-bottom-gap));
-    height: calc(100dvh - var(--building-modal-top-gap) - var(--building-modal-bottom-gap));
     max-height: calc(100vh - var(--building-modal-top-gap) - var(--building-modal-bottom-gap));
     max-height: calc(100dvh - var(--building-modal-top-gap) - var(--building-modal-bottom-gap));
     overflow: auto;
-    display: grid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: 1rem;
     padding: 1rem;
-    border-radius: 1.4rem;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-lg);
     border: 1px solid var(--panel-border);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
   }
 
+  .modal:focus {
+    outline: none;
+  }
+
   .modal-header {
     display: flex;
+    position: sticky;
+    top: -1rem;
+    z-index: 2;
+    margin: -1rem -1rem 0;
+    padding: 1rem;
+    background: var(--panel-solid);
+    border-bottom: 1px solid var(--panel-border);
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
@@ -1180,8 +1160,10 @@
 
   .modal-header h3 {
     margin: 0;
-    font-size: 1.45rem;
-    line-height: 1.1;
+    font-size: 1.3rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
     color: var(--fg-strong);
   }
 
@@ -1192,73 +1174,46 @@
     align-items: center;
   }
 
-  .overview-card,
-  .form-section,
-  .read-card {
-    border: 1px solid var(--panel-border);
-    border-radius: 1.15rem;
-    background: var(--panel-solid);
-    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
-  }
-
   .overview-card {
-    padding: 1rem;
     display: grid;
-    gap: 0.95rem;
-  }
-
-  .overview-head {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.75rem;
-    align-items: flex-start;
+    gap: 1rem;
+    overflow-wrap: anywhere;
   }
 
   .overview-head h4 {
-    margin: 0;
-    font-size: 1rem;
+    font-size: 1.05rem;
+    font-weight: 650;
     color: var(--fg-strong);
   }
 
   .overview-head p {
-    margin: 0.3rem 0 0;
+    margin-top: 0.45rem;
     color: var(--muted-strong);
     line-height: 1.55;
   }
 
-  .overview-grid,
-  .read-grid {
+  .overview-grid {
     display: grid;
-    gap: 0.75rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding: 1rem;
+    background: var(--ui-surface-soft);
+    border-radius: var(--radius-md);
   }
 
-  .overview-stat,
-  .read-card {
-    padding: 0.85rem 0.9rem;
-  }
-
-  .overview-stat span,
-  .read-card span {
+  .overview-stat span {
     display: block;
-    font-size: 0.74rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 0.825rem;
     color: var(--muted);
-    margin-bottom: 0.38rem;
+    margin-bottom: 0.2rem;
   }
 
-  .overview-stat strong,
-  .read-card strong {
+  .overview-stat strong {
     display: block;
     color: var(--fg-strong);
     font-size: 0.96rem;
     line-height: 1.4;
-    word-break: break-word;
-  }
-
-  .read-card-wide {
-    grid-column: 1 / -1;
+    font-variant-numeric: tabular-nums;
   }
 
   .warning {
@@ -1292,8 +1247,12 @@
     gap: 1rem;
   }
 
+  .form-section + .form-section {
+    border-top: 1px solid var(--panel-border);
+    padding-top: 1rem;
+  }
+
   .form-section {
-    padding: 1rem;
     display: grid;
     gap: 0.85rem;
   }
@@ -1307,6 +1266,7 @@
 
   .section-head h4 {
     margin: 0;
+    font-weight: 700;
     font-size: 1rem;
     color: var(--fg-strong);
   }
@@ -1341,12 +1301,14 @@
 
   .form-footer {
     position: sticky;
-    bottom: 0;
+    bottom: -1rem;
+    z-index: 1;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 0.75rem;
-    padding: 0.85rem 0 0;
+    margin: 0 -1rem -1rem;
+    padding: 0.85rem 1rem;
     border-top: 1px solid var(--panel-border);
     background: var(--panel-solid);
   }
@@ -1357,6 +1319,10 @@
     color: var(--muted);
     font-size: 0.84rem;
     line-height: 1.35;
+  }
+
+  .status:empty {
+    display: none;
   }
 
   .status[data-filled='true'] {
@@ -1437,16 +1403,13 @@
 
     .modal {
       width: 100%;
-      border-radius: 1.35rem;
+      border-radius: var(--radius-lg);
     }
 
-    .overview-grid,
-    .read-grid,
     .grid2 {
       grid-template-columns: 1fr;
     }
 
-    .overview-head,
     .form-footer {
       flex-direction: column;
       align-items: stretch;
@@ -1455,7 +1418,7 @@
 
   @media (min-width: 768px) {
     .backdrop {
-      --building-modal-top-gap: calc(var(--desktop-nav-clearance) + var(--desktop-surface-gap));
+      --building-modal-top-gap: calc(var(--nav-clearance) + var(--desktop-surface-gap));
       --building-modal-side-gap: 0.85rem;
       --building-modal-bottom-gap: 0.85rem;
     }
