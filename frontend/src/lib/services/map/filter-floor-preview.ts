@@ -1,3 +1,4 @@
+import { setRoofFilter } from './building-roofs.js';
 import { buildRegionBuildingLayerFilterExpression } from './building-3d-stack';
 
 function floorRuleExpression(rule) {
@@ -83,5 +84,6 @@ export function applyFloorPreview({ map, layerIds, prepared, buildingPartsVisibl
       }
     }
   }
+  if (applied) setRoofFilter(map, ['case', expressions.filter, expressions.color, 'transparent']);
   return applied;
 }

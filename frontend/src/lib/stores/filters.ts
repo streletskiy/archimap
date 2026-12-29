@@ -12,6 +12,7 @@ import {
 const FILTER_RULE_FALLBACK_OP = 'contains';
 
 export const buildingFilterLayers = writable([]);
+export const buildingFiltersActive = derived(buildingFilterLayers, (layers) => layers.length > 0);
 export const buildingFilterRules = derived(buildingFilterLayers, ($buildingFilterLayers) =>
   flattenFilterLayers($buildingFilterLayers)
 );

@@ -113,7 +113,7 @@
     setMapViewport,
     setMapZoom
   } from '$lib/stores/map';
-  import { buildingFilterLayers, buildingFilterRuntime, setBuildingFilterRuntimeStatus } from '$lib/stores/filters';
+  import { buildingFilterLayers, buildingFiltersActive, buildingFilterRuntime, setBuildingFilterRuntimeStatus } from '$lib/stores/filters';
   import { buildingDataRevision } from '$lib/stores/building-data';
   import { searchMapState, searchState } from '$lib/stores/search';
   import { getActiveRegionPmtiles, isViewportCoveredByRegions } from '$lib/services/region-pmtiles';
@@ -555,7 +555,7 @@
     applyBuildingThemePaintToLayers({
       map,
       theme,
-      colorsEnabled: $mapBuildingColorsEnabled,
+      colorsEnabled: $mapBuildingColorsEnabled && !$buildingFiltersActive,
       extrusionLayerIds: getCurrentBuildingsExtrusionLayerIds(activeRegions),
       fillLayerIds: getCurrentBuildingsFillLayerIds(activeRegions),
       lineLayerIds: getCurrentBuildingsLineLayerIds(activeRegions),
@@ -1051,7 +1051,7 @@
     if (map) {
       const buildingPartsVisible = effectiveBuildingPartsVisible;
       const buildings3dEnabled = $mapBuildings3dEnabled;
-      const forceHighlightVisible = Array.isArray($buildingFilterLayers) && $buildingFilterLayers.length > 0;
+      const forceHighlightVisible = $buildingFiltersActive;
       applyBuildingPartsLayerVisibility(buildingPartsVisible, {
         buildings3dEnabled,
         forceHighlightVisible

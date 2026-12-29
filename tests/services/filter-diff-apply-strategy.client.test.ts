@@ -293,3 +293,60 @@ test('createFilterDiffApplyStrategy renders clustered fallback markers below zoo
   assert.equal(map.getSource('filter-fallback-points-ff0000').data.features[0].properties.filter_color, '#ff0000');
   assert.equal(map.getSource('filter-fallback-points-ff0000').data.features[0].properties.match_count, 4);
 });
+
+test('roof colors follow floor preview, winning filter groups and clear without mutating baked colors', async () => {
+  const { createFilterDiffApplyStrategy } = await loadFilterDiffApplyStrategy();
+  const loadMapModule = (file) => import(pathToFileURL(path.resolve('frontend/src/lib/services/map', file)).href);
+  const { roofPalette, setRoofTheme, registerRoofMaterial } = await loadMapModule('building-roofs.ts');
+  const { paintRoofBatch } = await loadMapModule('hipped-roofs.ts');
+  const map = createMapStub();
+  const strategy = createFilterDiffApplyStrategy({
+    resolveMap: () => map,
+    resolveLayerIds: () => ({
+      filterHighlightExtrusionLayerIds: ['walls'],
+      buildingPartFilterHighlightExtrusionLayerIds: ['parts']
+    })
+  });
+  const state = roofPalette(map);
+  const material = { color: { set() {} }, vertexColors: false };
+  setRoofTheme(map, '#000000', false);
+  const dispose = registerRoofMaterial(map, material);
+  assert.equal(material.vertexColors, false);
+
+  const batch = [202, 405, 606].map((id, i) => ({
+    footprint: { id, properties: {
+      osm_key: osmKeyFromEncodedId(id), filter_schema: 1, filter_levels: String(i + 1),
+      feature_kind: i === 1 ? 'building_part' : 'building'
+    } },
+    built: { mesh: { colors: [0, 0, 1, 1, 1, 0] } }
+  }));
+  const attribute = { array: new Float32Array(18) };
+  function render() {
+    paintRoofBatch(attribute, batch, state.filter, state.fill);
+    return [...attribute.array];
+  }
+  const red = [1, 0, 0, 1, 0, 0];
+  const green = [0, 1, 0, 0, 1, 0];
+  const neutral = [0, 0, 0, 0, 0, 0];
+  assert.ok(strategy.applyProvisionalFloorHighlight({
+    requestSpecs: [{ kind: 'layer', id: 'one', color: '#ff0000', priority: 1,
+      rules: [{ key: 'building:levels', op: 'equals', value: '1' }] }]
+  }));
+  assert.equal(material.vertexColors, true);
+  assert.deepEqual(render(), [...red, ...neutral, ...neutral]);
+  await strategy.applyFilteredFeaturePaintGroups([{ color: '#00ff00', ids: [405] }], 1);
+  assert.deepEqual(render(), [...neutral, ...green, ...neutral]);
+  await strategy.applyFilteredFeaturePaintGroups([
+    { color: '#ff0000', ids: [202] }, { color: '#00ff00', ids: [405, 202] }
+  ], 2);
+  strategy.reapplyFilteredHighlight();
+  assert.deepEqual(render(), [...red, ...green, ...neutral]);
+
+  strategy.clearFilteredHighlight();
+  assert.equal(state.filter, null);
+  assert.equal(material.vertexColors, false);
+  setRoofTheme(map, '#64748b', true);
+  assert.equal(material.vertexColors, true);
+  assert.deepEqual(render(), Array(3).fill([0, 0, 1, 1, 1, 0]).flat());
+  dispose();
+});

@@ -4,6 +4,7 @@ import {
   normalizeFilterPaintColorGroups
 } from '../../components/map/filter-highlight-utils.js';
 import { applyFilterFallbackMarkerGroups } from './filter-fallback-marker-utils.js';
+import { setRoofFilter } from './building-roofs.js';
 import { applyFloorPreview } from './filter-floor-preview';
 import {
   BUILDING_FEATURE_KIND,
@@ -311,6 +312,14 @@ export function createFilterDiffApplyStrategy({
       });
       lastAppliedMarkerGroups = [];
     }
+    // A single group paints a constant on a filtered layer. The roof mesh
+    // contains every visible feature, so it also needs the membership test.
+    const { colorExpression, membershipExpression } = buildingHighlightResult;
+    setRoofFilter(map, renderMode === 'markers' || !buildingHighlightResult.active
+      ? null
+      : typeof colorExpression === 'string'
+        ? ['case', membershipExpression, colorExpression, 'transparent']
+        : colorExpression);
     lastAppliedHighlightLayerSignature = layerSignature;
     lastAppliedRenderMode = renderMode;
     const paintPropertyCalls =

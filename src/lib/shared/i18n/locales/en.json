@@ -215,6 +215,7 @@
     "buildings3dShow": "Show 3D buildings",
     "buildings3dHide": "Hide 3D buildings",
     "buildingColors": "Building and roof colors",
+    "filterColorsActive": "Filter colors are in use",
     "buildingParts": "Building parts",
     "buildingPartsShow": "Show building parts",
     "buildingPartsHide": "Hide building parts",

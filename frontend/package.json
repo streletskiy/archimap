@@ -49,6 +49,7 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
+    "@maplibre/maplibre-gl-style-spec": "27.7.0",
     "@protomaps/basemaps": "^5.7.2",
     "archimap": "file:..",
     "maplibre-gl": "6.23.1",

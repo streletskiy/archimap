@@ -12,6 +12,7 @@
   import { logoutSession } from '$lib/services/auth-session';
   import { availableLocales, locale, setLocale, t, translateNow } from '$lib/i18n/index';
   import { session } from '$lib/stores/auth';
+  import { buildingFiltersActive } from '$lib/stores/filters';
   import {
     mapBuildingPartsVisible,
     mapBuildingColorsEnabled,
@@ -183,13 +184,20 @@
     </div>
 
     <div class="toggle-row">
-      <span>{$t('header.buildingColors')}</span>
+      <span>
+        {$t('header.buildingColors')}
+        {#if $buildingFiltersActive}
+          <small class="block ui-text-muted" id="color-filter-hint">{$t('header.filterColorsActive')}</small>
+        {/if}
+      </span>
       <div class="switch-row">
         <span class="switch-icon" aria-hidden="true">
           <PaintbrushVertical size={24} />
         </span>
         <UiSwitch
-          checked={$mapBuildingColorsEnabled}
+          checked={$mapBuildingColorsEnabled && !$buildingFiltersActive}
+          disabled={$buildingFiltersActive}
+          aria-describedby={$buildingFiltersActive ? 'color-filter-hint' : undefined}
           aria-label={$t('header.buildingColors')}
           onchange={(event) => setMapBuildingColorsEnabled(event.detail.checked)}
         />
