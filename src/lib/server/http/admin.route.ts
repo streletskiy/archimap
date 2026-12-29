@@ -4,6 +4,7 @@ const { createAdminEditsService } = require('../services/admin/admin-edits.servi
 const { createOsmSyncService } = require('../services/osm-sync.service');
 const { requireMasterAdmin } = require('../services/admin/shared');
 const { resolveEmailLocale } = require('../email-templates/localization');
+const { registerBuildingListRoutes } = require('./building-lists.route');
 
 function sendPrivateJson(req, res, payload, lastModified = null) {
   const cacheOptions: LooseRecord = {
@@ -48,6 +49,8 @@ function registerAdminRoutes(deps: LooseRecord) {
   const osmSyncService = createOsmSyncService(deps);
   const styleRegionOverridesService = deps.styleRegionOverridesService;
 
+  // List routes apply their own admin and media limits, including for paths with variable photo IDs.
+  registerBuildingListRoutes(deps);
   app.use('/api/admin', adminApiRateLimiter);
   app.use('/api/ui/email-previews', adminApiRateLimiter);
 
@@ -656,10 +659,7 @@ function registerAdminRoutes(deps: LooseRecord) {
       async (req, res) => {
         return res.json({
           ok: true,
-          item: await osmSyncService.repairDamagedRelations(
-            req.body || {},
-            getSessionEditActorKey(req) || 'admin'
-          )
+          item: await osmSyncService.repairDamagedRelations(req.body || {}, getSessionEditActorKey(req) || 'admin')
         });
       },
       {

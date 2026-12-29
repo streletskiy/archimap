@@ -15,6 +15,21 @@ function createRateLimiters(options: LooseRecord = {}) {
       maxRequests: 180,
       message: 'Too many requests, please try again later'
     }),
+    // Group all IDs per IP. Thumbnail browsing has its own budget independent of full images and writes.
+    listThumbnailRateLimiter: createSimpleRateLimiter({
+      prefix: 'list-thumb:',
+      perPath: false,
+      windowMs: 60 * 1000,
+      maxRequests: 600,
+      message: 'Too many thumbnail requests, please try again later'
+    }),
+    listPhotoRateLimiter: createSimpleRateLimiter({
+      prefix: 'list-photo:',
+      perPath: false,
+      windowMs: 60 * 1000,
+      maxRequests: 120,
+      message: 'Too many photo requests, please try again later'
+    }),
     accountReadRateLimiter: createSimpleRateLimiter({
       windowMs: 60 * 1000,
       maxRequests: 120,

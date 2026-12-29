@@ -69,6 +69,7 @@
     "pg-copy-streams": "^7.0.0",
     "polygon-clipping": "^0.15.7",
     "redis": "^6.4.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },

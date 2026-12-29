@@ -218,6 +218,215 @@ test('failed logout keeps the account visible and allows a successful retry', as
   expect(attempts).toBe(2);
 });
 
+test('admin creates an unpublished building list and keeps a cancelled draft', async ({ page }) => {
+  const lists = [];
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        csrfToken: 'test-token',
+        user: { id: 8, firstName: 'Curator', email: 'curator@example.test', isAdmin: true }
+      }
+    })
+  );
+  await page.route('**/api/admin/building-lists', (route) =>
+    route.fulfill({ json: { categories: [], lists, entries: [] } })
+  );
+  await page.route('**/api/admin/building-lists/lists', (route) => {
+    const revision = { id: 'list-1', version: 1 };
+    lists.push({ ...revision, ...route.request().postDataJSON() });
+    return route.fulfill({ status: 201, json: revision });
+  });
+  await page.goto(`${BASE_URL}/app?lang=en`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('collections-trigger').click();
+  const panel = page.getByTestId('collections-panel');
+  await panel.getByTestId('collection-new-list').click();
+  await expect(panel.getByRole('heading', { name: 'New list' })).toBeVisible();
+  const title = panel.getByLabel('Title', { exact: true });
+  await title.fill('  Waterfront architecture  ');
+  await panel.getByLabel('Edition', { exact: true }).fill('XIV');
+  await panel.getByLabel('Period', { exact: true }).fill('2023–2024');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(title).toHaveValue('  Waterfront architecture  ');
+  const submission = page.waitForRequest('**/api/admin/building-lists/lists');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  const request = await submission;
+  expect(request.method()).toBe('POST');
+  expect(request.headers()['x-csrf-token']).toBe('test-token');
+  expect(request.postDataJSON()).toEqual({
+    title: 'Waterfront architecture',
+    categoryId: null,
+    edition: 'XIV',
+    period: '2023–2024',
+    description: '',
+    published: false
+  });
+  await expect(panel).toContainText('Waterfront architecture');
+  await expect(title).toHaveCount(0);
+});
+
+test('admin adds a building and retries a failed upload without duplicating the entry', async ({ page }) => {
+  const list = { id: 'list-1', title: 'Town houses', categoryId: null, version: 1, published: false };
+  const entries = [];
+  const root = '**/api/admin/building-lists';
+  await page.route('**/api/me', route => route.fulfill({
+    json: { authenticated: true, user: { id: 8, isAdmin: true }, csrfToken: 'test-token' }
+  }));
+  await page.route('**/api/building-info/way/71*', route => route.fulfill({
+    json: { name: 'Test house', source_feature: null }
+  }));
+  await page.route(root, route => route.fulfill({ json: { categories: [], lists: [list], entries } }));
+  await page.route(root + '/entries', route => {
+    const body = route.request().postDataJSON();
+    entries.push({ ...body, id: 'entry-1', version: 1, photos: [], available: true, lon: 44, lat: 56 });
+    return route.fulfill({ json: { id: 'entry-1', version: 1 } });
+  });
+  let attempts = 0;
+  await page.route(root + '/entries/entry-1/photos?*', route => {
+    const req = route.request();
+    const params = new URL(req.url()).searchParams;
+    expect(params.get('caption')).toBe('Facade & garden');
+    expect(params.get('version')).toBe('1');
+    expect(req.headers()['content-type']).toBe('image/png');
+    expect(req.postDataBuffer().length).toBeGreaterThan(10);
+    if (++attempts === 1) return route.fulfill({ status: 500, json: {} });
+    entries[0].version = 2;
+    entries[0].photos.push({ id: 'p', caption: params.get('caption'), url: '/images/roof-shapes/dome.png' });
+    return route.fulfill({ json: { id: 'entry-1', photoId: 'p', version: 2 } });
+  });
+  await page.goto(`${BASE_URL}/app?lang=en&building=way/71`, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Add to list' }).click();
+  const panel = page.getByTestId('collections-panel');
+  await panel.getByLabel('Title in this list').fill('River House');
+  await panel.locator('input[type=file]').setInputFiles('frontend/static/images/roof-shapes/dome.png');
+  await panel.getByLabel('Caption and credit for photo 1').fill('Facade & garden');
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await save.click();
+  await expect(panel.locator('figcaption')).toHaveText('Facade & garden');
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({ osmType: 'way', osmId: 71, listId: list.id, title: 'River House', rank: null });
+});
+
+async function enableListNavigation(page) {
+  await page.route('**/app-config.js', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()) + '\nwindow.__ARCHIMAP_CONFIG.hasPublishedBuildingLists = true;' });
+  });
+}
+
+test('empty map hides the list button for visitors and serves the catalog path', async ({ page }) => {
+  await page.goto(BASE_URL + '/lists?lang=en', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('collections-panel')).toBeVisible();
+  await expect(page.getByTestId('collections-trigger')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/\?/);
+});
+
+test('twenty editions stay searchable on mobile and refresh by permanent path', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  const category = { id: 'awards', version: 1, title: 'Architecture Awards', description: '' };
+  const lists = Array.from({ length: 20 }, (_, i) => ({
+    id: 'edition-' + (i + 1), version: 1, title: 'Biennale', categoryId: category.id, published: true,
+    description: 'Season ' + (i + 1), edition: i === 13 ? 'XIV' : String(i + 1), period: String(1986 + i * 2)
+  }));
+  await enableListNavigation(page);
+  await page.route('**/api/building-lists', (route) =>
+    route.fulfill({ json: { categories: [category], lists, entries: [] } })
+  );
+  await page.goto(BASE_URL + '/lists/category/awards?lang=en', { waitUntil: 'domcontentloaded' });
+  const panel = page.getByTestId('collections-panel');
+  const trigger = panel.getByRole('button', { name: /Select edition/ });
+  await expect(trigger).toContainText('20');
+  await trigger.click();
+  const search = panel.getByPlaceholder('Number, year or title');
+  await search.fill('2030');
+  await expect(panel).toContainText('No matches');
+  await search.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await search.fill('14');
+  await panel.getByRole('button', { name: /XIV.*2012/ }).click();
+  await expect(page).toHaveURL(/\/lists\/edition-14\?/);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(panel).toContainText('Season 14');
+  await trigger.click();
+  await search.fill('1986');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/lists\/edition-1\?/);
+  await trigger.click();
+  await panel.getByRole('button', { name: 'All editions', exact: true }).click();
+  await expect(page).toHaveURL(/\/lists\/category\/awards\?/);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+});
+
+test('guest browses a series, selects an edition and opens a ranked building on the map', async ({ page }) => {
+  await enableListNavigation(page);
+  const category = { id: 'series', version: 1, title: 'Architecture Awards', description: '' };
+  const list = {
+    id: 'spring',
+    version: 1,
+    title: 'Spring awards',
+    description: '',
+    categoryId: category.id,
+    edition: 'XIII',
+    period: '2021–2022',
+    published: true
+  };
+  const building = {
+    id: 'first',
+    version: 1,
+    listId: list.id,
+    osmType: 'way',
+    osmId: 71,
+    title: 'River House',
+    buildingName: '',
+    description: 'Former river terminal',
+    nomination: 'Restoration',
+    status: 'winner',
+    rank: 1,
+    available: true,
+    lon: 44.003,
+    lat: 56.324,
+    photos: [{ id: 'facade', url: '/images/roof-shapes/gabled.png', caption: 'Facade' }]
+  };
+  await page.route('**/api/building-lists', (route) =>
+    route.fulfill({
+      json: {
+        categories: [category],
+        lists: [list, { ...list, id: 'autumn', title: 'Autumn awards', edition: 'XIV', period: '2023–2024' }],
+        entries: [building, { ...building, id: 'second', listId: 'autumn', status: 'nominee', rank: null, photos: [] }]
+      }
+    })
+  );
+  await page.goto(`${BASE_URL}/app?lang=en`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('collections-trigger').click();
+  const panel = page.getByTestId('collections-panel');
+  await panel.getByRole('button', { name: /Architecture Awards/ }).click();
+  await expect(panel.getByTestId('collection-new-list')).toHaveCount(0);
+  const pins = page.locator('.collection-markers button');
+  await expect(pins).toHaveCount(1, { timeout: 15000 });
+  await expect(pins).toHaveText('1');
+  await selectMenuOption(page, 'collections-panel', 'Spring awards');
+  await expect(page).toHaveURL(/\/app\/lists\/spring(\?|$)/);
+  await pins.click();
+  await expect(panel).toContainText('Former river terminal');
+  await expect(panel).toContainText('Restoration');
+  await expect(panel.locator('img[src*="gabled.png"]').first()).toBeVisible();
+  // A shared entry link restores the selection before remote tiles arrive.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${BASE_URL}/app?lang=en&list=spring&entry=first&3d=1`, { waitUntil: 'domcontentloaded' });
+  await expect(panel).toContainText('Former river terminal');
+  await expect(page).toHaveURL(/\/app\/lists\/spring\?.*entry=first/);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(panel).toContainText('Former river terminal');
+  await expect(pins).toHaveText('1');
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Edit entry' })).toHaveCount(0);
+});
+
 test('keeps map deep link params and renders map', async ({ page }) => {
   await page.goto(`${BASE_URL}/app?lat=40.7128&lng=-74.006&z=13.25`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15000 });

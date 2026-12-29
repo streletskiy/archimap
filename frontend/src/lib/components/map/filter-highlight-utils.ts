@@ -45,7 +45,7 @@ function normalizeOsmKeys(values) {
   return out;
 }
 
-function deriveOsmKeysFromIds(values) {
+export function deriveOsmKeysFromIds(values) {
   const out = [];
   const seen = new Set();
   for (const id of normalizeIds(values)) {

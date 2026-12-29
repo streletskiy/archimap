@@ -6,6 +6,10 @@
   import { CUSTOM_MAP_ATTRIBUTION } from '$lib/constants/map';
   import { getRuntimeConfig } from '$lib/services/config';
   import MapFeedbackOverlay from '$lib/components/map/MapFeedbackOverlay.svelte';
+  import { collectionsOpen, collectionGroups } from '$lib/stores/building-lists';
+  import { resultColor } from '$lib/services/building-lists';
+  import { encodeOsmFeatureId } from '$lib/services/map/filter-utils';
+  import CollectionMarkers from '$lib/components/collections/CollectionMarkers.svelte';
   import { createMapDebugController } from '$lib/services/map/map-debug';
   import {
     createFilterPipeline,
@@ -132,6 +136,7 @@
 
   let container = $state();
   let map = $state.raw(null);
+  let styleReady = $state(false);
   let maplibregl = null;
   let protocol = null;
   let themeObserver = null;
@@ -306,6 +311,7 @@
   const filterPipeline = createFilterPipeline({
     map: () => map,
     mapDebug,
+    getBuildingPartsVisible: () => effectiveBuildingPartsVisible,
     getLayerIds: () => regionLayersController.getCurrentMapLayerIds(),
     getBuildingSourceConfigs: () => regionLayersController.getCurrentBuildingSourceConfigs(),
     getSourceDataVersion: () => $overpassBuildingsState.dataVersion + $buildingDataRevision * 1_000_000,
@@ -555,7 +561,7 @@
     applyBuildingThemePaintToLayers({
       map,
       theme,
-      colorsEnabled: $mapBuildingColorsEnabled && !$buildingFiltersActive,
+      colorsEnabled: $mapBuildingColorsEnabled && !$buildingFiltersActive && !$collectionGroups.length,
       extrusionLayerIds: getCurrentBuildingsExtrusionLayerIds(activeRegions),
       fillLayerIds: getCurrentBuildingsFillLayerIds(activeRegions),
       lineLayerIds: getCurrentBuildingsLineLayerIds(activeRegions),
@@ -807,6 +813,7 @@
       syncOverpassViewportState();
 
       map.on('style.load', () => {
+        styleReady = true;
         regionLayersController.ensureMapSourcesAndLayers(config, { force: true });
         filterPipeline.scheduleFilterRefresh(currentBuildingFilterLayers);
         regionLayersController.scheduleCoverageCheck();
@@ -858,6 +865,7 @@
         if (!mountAlive) return;
         map?.remove();
         map = null;
+        styleReady = false;
         protocol?.destroy?.();
         protocol = null;
         mapLoadFailed = true;
@@ -1033,6 +1041,15 @@
   $effect.pre(() => {
     if (map) applyBuildingThemePaint(getCurrentTheme());
   });
+  $effect(() => {
+    if (!map || !styleReady) return;
+    filterPipeline.setCollectionHighlights($collectionGroups
+      .filter(([entry]) => entry.available)
+      .map(([entry]) => ({
+        color: resultColor(entry),
+        ids: [encodeOsmFeatureId(entry.osmType, entry.osmId)]
+      })));
+  });
   $effect.pre(() => {
     if (map) {
       applyLabelLayerVisibility($mapLabelsVisible);
@@ -1075,6 +1092,9 @@
   data-filter-set-paint-property-calls={String($filterState.setPaintPropertyCallsLast)}
   data-filter-last-paint-apply-ms={String($filterState.lastPaintApplyMs)}
 ></div>
+{#if map && $collectionsOpen}
+  <CollectionMarkers {map} {styleReady} />
+{/if}
 {#if mapLoadFailed}
   <div class="map-load-error" role="alert">
     <p>{$t('mapPage.loadFailed')}</p>

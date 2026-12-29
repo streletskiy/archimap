@@ -256,11 +256,10 @@ export function createUrlStateManager({
     });
   }
 
-  function handleManualBuildingClose({ mapReady }: LooseRecord = {}) {
+  function handleManualBuildingClose() {
     buildingCloseInFlight = true;
-    if (mapReady) {
-      updateUrlState({ building: null });
-    }
+    // The building can be closed from a list before the first map tiles arrive.
+    updateUrlState({ building: null });
     queueMicrotask(() => {
       buildingCloseInFlight = false;
     });

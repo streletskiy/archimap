@@ -12,6 +12,7 @@ const { registerContoursStatusRoute } = require('../http/contours-status.route')
 const { cleanupDeletedRegionSourceCaches } = require('../../../../scripts/region-sync/source-cache-lifecycle');
 const { resolvePostgresConnectionString } = require('../infra/db-runtime.infra');
 const { registerAppRoutes } = require('../http/app.route');
+const { hasPublishedBuildingLists } = require('../services/building-lists/catalog');
 const { registerAdminRoutes } = require('../http/admin.route');
 const { registerBuildingsRoutes } = require('../http/buildings.route');
 const { registerSearchRoutes } = require('../http/search.route');
@@ -49,6 +50,11 @@ function registerServerRuntimeRoutes(runtime: LooseRecord) {
     getBuildInfo: runtime.getBuildInfo,
     getAppVersion: runtime.getAppVersion,
     loadEffectiveGeneralConfig: () => runtime.appSettingsService.getEffectiveGeneralConfig(),
+    hasPublishedBuildingLists: () =>
+      hasPublishedBuildingLists(runtime.db).catch((error) => {
+        runtime.logger?.warn?.('building_list_availability_failed', { code: error?.code });
+        return false;
+      }),
     registrationEnabled: runtime.config.registrationEnabled,
     getRegistrationEnabled: runtime.getRegistrationEnabled,
     dataSettingsService: runtime.dataSettingsService,
@@ -61,7 +67,11 @@ function registerServerRuntimeRoutes(runtime: LooseRecord) {
   registerAdminRoutes({
     app: runtime.app,
     db: runtime.db,
+    logger: runtime.logger,
+    publicApiRateLimiter: runtime.rateLimiters.publicApiRateLimiter,
     adminApiRateLimiter: runtime.rateLimiters.adminApiRateLimiter,
+    listThumbnailRateLimiter: runtime.rateLimiters.listThumbnailRateLimiter,
+    listPhotoRateLimiter: runtime.rateLimiters.listPhotoRateLimiter,
     requireAuth: runtime.requireAuth,
     requireAdmin: runtime.requireAdmin,
     requireCsrfSession,
@@ -107,9 +117,12 @@ function registerServerRuntimeRoutes(runtime: LooseRecord) {
               databaseUrl: resolvePostgresConnectionString(runtime.config.runtimeEnv, runtime.config.rawEnv),
               dataDir: runtime.config.paths.dataDir
             });
-            if (cleanup.failures.length) runtime.logger.error('region_delete_source_cache_cleanup_failed', { failures: cleanup.failures });
+            if (cleanup.failures.length)
+              runtime.logger.error('region_delete_source_cache_cleanup_failed', { failures: cleanup.failures });
           } catch (error) {
-            runtime.logger.error('region_delete_source_cache_cleanup_failed', { error: String(error?.message || error) });
+            runtime.logger.error('region_delete_source_cache_cleanup_failed', {
+              error: String(error?.message || error)
+            });
           }
         }
         void runtime.rebuildSearchIndex(`region-delete:${deleted?.region?.id || 'unknown'}`).catch((error) => {

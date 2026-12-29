@@ -294,6 +294,39 @@ test('createFilterDiffApplyStrategy renders clustered fallback markers below zoo
   assert.equal(map.getSource('filter-fallback-points-ff0000').data.features[0].properties.match_count, 4);
 });
 
+test('list colors win for shared footprints and roofs without replacing OSM matches', async () => {
+  const { createFilterDiffApplyStrategy } = await loadFilterDiffApplyStrategy();
+  const { roofPalette } = await import(pathToFileURL(path.resolve('frontend/src/lib/services/map/building-roofs.ts')).href);
+  const map = createMapStub();
+  const strategy = createFilterDiffApplyStrategy({
+    resolveMap: () => map,
+    resolveLayerIds: () => ({
+      filterHighlightExtrusionLayerIds: ['walls'],
+      filterHighlightFillLayerIds: ['fill'],
+      filterHighlightLineLayerIds: ['line']
+    })
+  });
+  const color = (layer) => map.paintCalls.filter(call => call.layerId === layer && call.name.endsWith('color')).at(-1).value;
+  const list = [{ color: '#ffc833', ids: [202] }, { color: '#95a5ff', ids: [203] }];
+  const osm = [{ color: '#ff0000', ids: [202, 404] }];
+  strategy.setCollectionHighlights(list);
+  await strategy.applyFilteredFeaturePaintGroups(osm, 1);
+  const expected = ['match', ['get', 'osm_key'], ['way/101'], '#ffc833', ['relation/101'], '#95a5ff', ['way/202'], '#ff0000', 'transparent'];
+  for (const layer of ['walls', 'fill', 'line']) assert.deepEqual(color(layer), expected);
+  assert.deepEqual(roofPalette(map).filter, expected);
+  assert.equal(strategy.getFilteredFeatureCount(), 2);
+  strategy.setCollectionHighlights([]);
+  assert.equal(color('fill'), '#ff0000');
+  strategy.setCollectionHighlights(list.slice(1));
+  strategy.clearFilteredHighlight();
+  assert.equal(strategy.getFilteredFeatureCount(), 0);
+  assert.equal(color('walls'), '#95a5ff');
+  assert.ok(JSON.stringify(roofPalette(map).filter).includes('relation/101'));
+  strategy.setCollectionHighlights([]);
+  assert.equal(color('fill'), 'transparent');
+  assert.equal(roofPalette(map).filter, null);
+});
+
 test('roof colors follow floor preview, winning filter groups and clear without mutating baked colors', async () => {
   const { createFilterDiffApplyStrategy } = await loadFilterDiffApplyStrategy();
   const loadMapModule = (file) => import(pathToFileURL(path.resolve('frontend/src/lib/services/map', file)).href);

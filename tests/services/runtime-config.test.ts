@@ -28,6 +28,7 @@ test('getRuntimeConfig falls back to region-only runtime config when window payl
     const runtimeConfig = getRuntimeConfig();
     assert.deepEqual(runtimeConfig.mapDefault, { lon: 44.0059, lat: 56.3269, zoom: 15 });
     assert.deepEqual(runtimeConfig.buildingRegionsPmtiles, []);
+    assert.equal(runtimeConfig.hasPublishedBuildingLists, false);
     assert.deepEqual(runtimeConfig.basemap, {
       provider: 'carto',
       maptilerApiKey: '',
@@ -49,6 +50,7 @@ test('getRuntimeConfig normalizes regional PMTiles payload and viewport helper a
     globalThis.window = {
       __ARCHIMAP_CONFIG: {
         mapDefault: { lon: 30, lat: 60, zoom: 11 },
+        hasPublishedBuildingLists: true,
         buildingRegionsPmtiles: [
           {
             id: 7,
@@ -80,6 +82,7 @@ test('getRuntimeConfig normalizes regional PMTiles payload and viewport helper a
 
     const runtimeConfig = getRuntimeConfig();
     assert.equal(runtimeConfig.buildingRegionsPmtiles.length, 1);
+    assert.equal(runtimeConfig.hasPublishedBuildingLists, true);
     assert.deepEqual(runtimeConfig.buildingRegionsPmtiles[0], {
       id: 7,
       slug: 'north',

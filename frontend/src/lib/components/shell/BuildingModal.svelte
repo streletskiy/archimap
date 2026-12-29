@@ -11,6 +11,7 @@
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
   import BulkClearAction from '$lib/components/shell/BulkClearAction.svelte';
   import FormRow from '$lib/components/shell/FormRow.svelte';
+  import BuildingCollections from '$lib/components/collections/BuildingCollections.svelte';
   import RoofShapeSelect from '$lib/components/shell/RoofShapeSelect.svelte';
   import { getArchitectureStyleOptions } from '$lib/utils/architecture-style';
   import { resolveAddressText } from '$lib/utils/building-address';
@@ -569,6 +570,13 @@
       </header>
 
       {#if hasReadyDetails}
+        {#if !isBulkSelection && !isPartEditMode && !isOverpassBuilding() && buildingKey}
+          <BuildingCollections
+            building={{ osmType: $selectedBuilding.osmType, osmId: Number($selectedBuilding.osmId), buildingName: pickFirstText(archiInfo.name, displayAddress) }}
+            disabled={savePending || selectionState.editableEditedFields.length > 0}
+            onclose={closeModal}
+          />
+        {/if}
         {#if hasOverviewContent && !canEditForm}
           <section class="overview-card">
             <div class="overview-head">
