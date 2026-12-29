@@ -1,5 +1,6 @@
 <script>
 
+  import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import { UiButton, UiColorPicker, UiInput, UiSelect } from '$lib/components/base';
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
   import {
@@ -253,112 +254,109 @@
         ondrop={(event) => handleDrop(event, layer.id)}
         ondragend={handleDragEnd}
       >
-        <div class="layer-accent"></div>
-        <div class="layer-body">
-          <div class="layer-head">
-            <div class="layer-meta">
-              <span class="drag-handle" aria-hidden="true">☰</span>
-              <span class="layer-index">{String(index + 1).padStart(2, '0')}</span>
-              <UiColorPicker
-                value={layer.color}
-                label={$t('header.layerColor')}
-                swatches={filterLayerColorSwatches}
-                contentClassName={colorPickerContentClassName}
-                disabled={disabled}
-                onchange={(event) => updateLayer(layer.id, { color: event.detail.value })}
-              />
-            </div>
-            <div class="layer-actions">
-              <UiSelect
-                value={layer.mode}
-                items={filterModeItems}
-                size="xs"
-                className="min-w-[5.25rem]"
-                contentClassName={selectContentClassName}
-                disabled={disabled}
-                onchange={(event) => updateLayer(layer.id, { mode: event.detail.value })}
-              />
-              <UiButton
-                type="button"
-                variant="secondary"
-                size="square-sm"
-                className="inline-flex h-8 w-8 min-h-8 min-w-8 items-center justify-center rounded-[0.65rem] p-0 text-[0]"
-                aria-label={$t('common.close')}
-                disabled={disabled}
-                onclick={() => removeLayer(layer.id)}
-              >
-                <CloseIcon width="14" height="14" />
-              </UiButton>
-            </div>
+        <div class="layer-head">
+          <div class="layer-meta">
+            <span class="drag-handle" aria-hidden="true"><GripVertical size={18} /></span>
+            <span class="layer-index">{String(index + 1).padStart(2, '0')}</span>
+            <UiColorPicker
+              value={layer.color}
+              label={$t('header.layerColor')}
+              swatches={filterLayerColorSwatches}
+              contentClassName={colorPickerContentClassName}
+              disabled={disabled}
+              onchange={(event) => updateLayer(layer.id, { color: event.detail.value })}
+            />
           </div>
+          <div class="layer-actions">
+            <UiSelect
+              value={layer.mode}
+              items={filterModeItems}
+              size="xs"
+              className="min-w-[5.25rem]"
+              contentClassName={selectContentClassName}
+              disabled={disabled}
+              onchange={(event) => updateLayer(layer.id, { mode: event.detail.value })}
+            />
+            <UiButton
+              type="button"
+              variant="secondary"
+              size="square-sm"
+              className="inline-flex h-8 w-8 min-h-8 min-w-8 items-center justify-center rounded-[0.65rem] p-0 text-[0]"
+              aria-label={$t('header.removeLayer')}
+              disabled={disabled}
+              onclick={() => removeLayer(layer.id)}
+            >
+              <CloseIcon width="14" height="14" />
+            </UiButton>
+          </div>
+        </div>
 
-          <div class="rule-list">
-            {#each layer.rules as rule, ruleIndex (rule.id)}
-              <div class="rule-item">
-                <div class="rule-item-head">
-                  <span class="rule-item-index">{String(ruleIndex + 1).padStart(2, '0')}</span>
-                  <span class="rule-item-label">{$t('header.ruleItem')}</span>
-                </div>
-                <div class="rule-row">
-                  <div class="rule-fields">
-                    <div data-testid="filter-key-input">
-                      <UiSelect
-                        items={filterTagItems}
-                        value={rule.key || null}
-                        size="xs"
-                        placeholder={$t('header.tagKey')}
-                        contentClassName={selectContentClassName}
-                        disabled={disabled || filterTagItems.length === 0}
-                        onchange={(event) => updateRule(layer.id, rule.id, { key: String(event.detail.value || '').trim() })}
-                      />
-                    </div>
+        <div class="rule-list">
+          {#each layer.rules as rule, ruleIndex (rule.id)}
+            <div class="rule-item">
+              <div class="rule-item-head">
+                <span class="rule-item-index">{String(ruleIndex + 1).padStart(2, '0')}</span>
+                <span class="rule-item-label">{$t('header.ruleItem')}</span>
+              </div>
+              <div class="rule-row">
+                <div class="rule-fields">
+                  <div data-testid="filter-key-input">
                     <UiSelect
-                      data-testid="filter-op-select"
-                      items={filterOpItems}
-                      value={rule.op}
+                      items={filterTagItems}
+                      value={rule.key || null}
                       size="xs"
-                      className="min-w-[9rem]"
+                      placeholder={$t('header.tagKey')}
                       contentClassName={selectContentClassName}
-                      disabled={disabled}
-                      onchange={(event) => updateRule(layer.id, rule.id, { op: event.detail.value })}
-                    />
-                    <UiInput
-                      data-testid="filter-value-input"
-                      size="xs"
-                      placeholder={$t('header.tagValue')}
-                      value={rule.value}
-                      inputmode={isNumericFilterOp(rule.op) ? 'decimal' : 'text'}
-                      disabled={disabled || isValuelessFilterOp(rule.op)}
-                      oninput={(event) => updateRule(layer.id, rule.id, { value: event.currentTarget.value })}
+                      disabled={disabled || filterTagItems.length === 0}
+                      onchange={(event) => updateRule(layer.id, rule.id, { key: String(event.detail.value || '').trim() })}
                     />
                   </div>
-                  <UiButton
-                    type="button"
-                    variant="secondary"
-                    size="square-sm"
-                    className="inline-flex h-8 w-8 min-h-8 min-w-8 items-center justify-center rounded-[0.65rem] p-0 text-[0]"
-                    aria-label={$t('common.close')}
+                  <UiSelect
+                    data-testid="filter-op-select"
+                    items={filterOpItems}
+                    value={rule.op}
+                    size="xs"
+                    className="min-w-[9rem]"
+                    contentClassName={selectContentClassName}
                     disabled={disabled}
-                    onclick={() => removeRule(layer.id, rule.id)}
-                  >
-                    <CloseIcon width="14" height="14" />
-                  </UiButton>
+                    onchange={(event) => updateRule(layer.id, rule.id, { op: event.detail.value })}
+                  />
+                  <UiInput
+                    data-testid="filter-value-input"
+                    size="xs"
+                    placeholder={$t('header.tagValue')}
+                    value={rule.value}
+                    inputmode={isNumericFilterOp(rule.op) ? 'decimal' : 'text'}
+                    disabled={disabled || isValuelessFilterOp(rule.op)}
+                    oninput={(event) => updateRule(layer.id, rule.id, { value: event.currentTarget.value })}
+                  />
                 </div>
+                <UiButton
+                  type="button"
+                  variant="secondary"
+                  size="square-sm"
+                  className="inline-flex h-8 w-8 min-h-8 min-w-8 items-center justify-center rounded-[0.65rem] p-0 text-[0]"
+                  aria-label={$t('header.removeRule')}
+                  disabled={disabled}
+                  onclick={() => removeRule(layer.id, rule.id)}
+                >
+                  <CloseIcon width="14" height="14" />
+                </UiButton>
               </div>
-            {/each}
-          </div>
-
-          <UiButton
-            type="button"
-            variant="secondary"
-            size="xs"
-            className="justify-self-start"
-            disabled={disabled}
-            onclick={() => addRule(layer.id)}
-          >
-            {$t('header.addRule')}
-          </UiButton>
+            </div>
+          {/each}
         </div>
+
+        <UiButton
+          type="button"
+          variant="secondary"
+          size="xs"
+          className="justify-self-start"
+          disabled={disabled}
+          onclick={() => addRule(layer.id)}
+        >
+          {$t('header.addRule')}
+        </UiButton>
       </section>
     {/each}
   {/if}
@@ -391,28 +389,18 @@
 
   .layer-card {
     display: grid;
-    grid-template-columns: 0.42rem minmax(0, 1fr);
-    border-radius: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
     border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    overflow: hidden;
-  }
-
-  .layer-accent {
-    min-height: 100%;
-    background: var(--layer-color, var(--accent));
-  }
-
-  .layer-body {
-    padding: 0.85rem;
-    display: grid;
-    gap: 0.75rem;
+    background: color-mix(in srgb, var(--layer-color) 4%, var(--panel-solid));
   }
 
   .layer-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    align-items: center;
     gap: 0.75rem;
   }
 
@@ -459,10 +447,8 @@
   .rule-item {
     display: grid;
     gap: 0.55rem;
-    padding: 0.65rem;
-    border: 1px solid color-mix(in srgb, var(--panel-border) 86%, transparent);
-    border-radius: 0.9rem;
-    background: var(--panel-solid);
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--panel-border);
   }
 
   .rule-item-head {
@@ -501,24 +487,20 @@
 
   @media (max-width: 720px) {
     .rule-row {
-      grid-template-columns: 1fr;
+      align-items: start;
     }
 
     .rule-fields {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .rule-item {
+    .layer-card {
       padding: 0.6rem;
     }
 
     .layer-head {
-      grid-template-columns: 1fr;
-    }
-
-    .layer-actions {
-      justify-content: start;
-      justify-self: start;
+      align-items: center;
+      gap: 0.35rem;
     }
   }
 </style>

@@ -47,7 +47,7 @@
   <UiButton
     type="button"
     variant="secondary"
-    className="w-full min-h-11 rounded-[1rem] px-4 py-3 text-sm sm:w-auto"
+    className="w-full min-h-11 sm:w-auto"
     onclick={() => onRefresh(page)}
     disabled={loading}
   >

@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
 
-  import { UiButton, UiCheckbox, UiInput, UiSelect } from '$lib/components/base';
+  import { UiButton, UiCheckbox, UiInput, UiLabel, UiSelect } from '$lib/components/base';
   import { t, translateNow } from '$lib/i18n/index';
   import { apiJson } from '$lib/services/http';
   import {
@@ -201,10 +201,16 @@
   <p class="mt-3 text-sm ui-text-muted">{$t('admin.settings.masterOnly')}</p>
 {:else}
   <div class="mt-3 grid gap-4 lg:grid-cols-2">
-    <form class="space-y-2 rounded-2xl border ui-border ui-surface-muted p-4" onsubmit={saveGeneral}>
+    <form class="min-w-0 space-y-4 rounded-xl border ui-border ui-surface-base p-5" onsubmit={saveGeneral}>
       <h3 class="text-base font-bold ui-text-strong">{$t('admin.settings.generalTitle')}</h3>
-      <UiInput bind:value={general.appDisplayName} placeholder={$t('admin.settings.appNamePlaceholder')} />
-      <UiInput bind:value={general.appBaseUrl} placeholder={$t('admin.settings.baseUrlPlaceholder')} />
+      <div class="grid min-w-0 gap-1.5">
+        <UiLabel for="general-appDisplayName">{$t('admin.settings.appNamePlaceholder')}</UiLabel>
+        <UiInput id="general-appDisplayName" bind:value={general.appDisplayName} />
+      </div>
+      <div class="grid min-w-0 gap-1.5">
+        <UiLabel for="general-appBaseUrl">{$t('admin.settings.baseUrlLabel')}</UiLabel>
+        <UiInput id="general-appBaseUrl" bind:value={general.appBaseUrl} placeholder={$t('admin.settings.baseUrlPlaceholder')} />
+      </div>
       <label class="flex items-center gap-2 text-sm ui-text-body"
         ><UiCheckbox bind:checked={general.registrationEnabled} />
         {$t('admin.settings.registrationEnabled')}</label
@@ -254,8 +260,8 @@
       {/if}
       <div class="mt-2 text-sm ui-text-muted">
         <div class="font-semibold ui-text-strong">{$t('admin.settings.metricsToken')}:</div>
-        <div class="flex items-center gap-2 mt-1">
-          <UiInput type="text" className="flex-1 font-mono text-xs" readonly value={general.metricsToken || $t('admin.settings.metricsTokenGenerating')} />
+        <div class="mt-1 grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <UiInput type="text" aria-label={$t('admin.settings.metricsToken')} className="font-mono text-xs"  readonly value={general.metricsToken || $t('admin.settings.metricsTokenGenerating')} />
           <UiButton type="button" variant="secondary" onclick={() => { general.metricsToken = ''; saveGeneral({preventDefault: () => {}}); }}>{$t('admin.settings.metricsTokenRegenerate')}</UiButton>
         </div>
       </div>
@@ -265,25 +271,46 @@
       {/if}
     </form>
 
-    <form class="space-y-2 rounded-2xl border ui-border ui-surface-muted p-4" onsubmit={saveSmtp}>
+    <form class="min-w-0 space-y-4 rounded-xl border ui-border ui-surface-base p-5" onsubmit={saveSmtp}>
       <h3 class="text-base font-bold ui-text-strong">{$t('admin.settings.smtpTitle')}</h3>
-      <UiInput bind:value={smtp.url} placeholder={$t('admin.settings.smtpUrl')} />
-      <div class="grid gap-2 sm:grid-cols-2">
-        <UiInput bind:value={smtp.host} placeholder={$t('admin.settings.host')} />
-        <UiInput type="number" min="1" max="65535" bind:value={smtp.port} placeholder={$t('admin.settings.port')} />
+      <div class="grid min-w-0 gap-1.5">
+        <UiLabel for="smtp-url">{$t('admin.settings.smtpUrl')}</UiLabel>
+        <UiInput id="smtp-url" bind:value={smtp.url} />
       </div>
-      <UiInput bind:value={smtp.user} placeholder={$t('admin.settings.user')} />
-      <UiInput
+      <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid min-w-0 gap-1.5">
+          <UiLabel for="smtp-host">{$t('admin.settings.host')}</UiLabel>
+          <UiInput id="smtp-host" bind:value={smtp.host} />
+        </div>
+        <div class="grid min-w-0 gap-1.5">
+          <UiLabel for="smtp-port">{$t('admin.settings.port')}</UiLabel>
+          <UiInput id="smtp-port" type="number" min="1" max="65535" bind:value={smtp.port} />
+        </div>
+      </div>
+      <div class="grid min-w-0 gap-1.5">
+        <UiLabel for="smtp-user">{$t('admin.settings.user')}</UiLabel>
+        <UiInput id="smtp-user" bind:value={smtp.user} />
+      </div>
+      <div class="grid min-w-0 gap-1.5">
+        <UiLabel for="smtp-pass">{$t('admin.settings.password')}</UiLabel>
+        <UiInput id="smtp-pass"
         type="password"
         bind:value={smtp.pass}
         placeholder={smtp.hasPassword ? $t('admin.settings.passwordKeep') : $t('admin.settings.password')}
       />
-      <UiInput bind:value={smtp.from} placeholder={$t('admin.settings.from')} />
+      </div>
+      <div class="grid min-w-0 gap-1.5">
+        <UiLabel for="smtp-from">{$t('admin.settings.from')}</UiLabel>
+        <UiInput id="smtp-from" bind:value={smtp.from} />
+      </div>
       <label class="flex items-center gap-2 text-sm ui-text-body"
         ><UiCheckbox bind:checked={smtp.secure} /> {$t('admin.settings.secure')}</label
       >
-      <div class="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-        <UiInput type="email" bind:value={smtpTestEmail} placeholder={$t('admin.settings.testEmail')} />
+      <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <div class="grid min-w-0 gap-1.5">
+          <UiLabel for="smtpTestEmail">{$t('admin.settings.testEmail')}</UiLabel>
+          <UiInput id="smtpTestEmail" type="email" bind:value={smtpTestEmail} />
+        </div>
         <UiButton type="button" variant="secondary" onclick={testSmtp} disabled={smtpLoading}
           >{$t('admin.settings.smtpTest')}</UiButton
         >

@@ -1,4 +1,11 @@
 <script>
+  import SettingsIcon from '@lucide/svelte/icons/settings';
+  import LandmarkIcon from '@lucide/svelte/icons/landmark';
+  import ListFilterIcon from '@lucide/svelte/icons/list-filter';
+  import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+  import DatabaseIcon from '@lucide/svelte/icons/database';
+  import UsersIcon from '@lucide/svelte/icons/users';
+  import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import { beforeNavigate, goto } from '$app/navigation';
@@ -135,30 +142,36 @@
   });
 </script>
 
-{#if !$session.authenticated}
-  <PortalFrame title={$t('admin.title')} description={$t('admin.subtitle')}>
+{#if $session.loading}
+  <PortalFrame title={$t('admin.title')}>
+    <p role="status" class="py-4 ui-text-muted">{$t('common.loading')}</p>
+  </PortalFrame>
+{:else if !$session.authenticated}
+  <PortalFrame title={$t('admin.title')}>
     <div class="portal-notice">
       <h2 class="text-xl font-extrabold ui-text-strong">{$t('admin.authRequired')}</h2>
     </div>
   </PortalFrame>
 {:else if !$session.user?.isAdmin}
-  <PortalFrame title={$t('admin.title')} description={$t('admin.subtitle')}>
+  <PortalFrame title={$t('admin.title')}>
     <div class="portal-notice">
-      <h2 class="text-xl font-extrabold ui-text-strong">{$t('admin.forbidden')}</h2>
+      <h2 class="text-lg font-bold ui-text-strong">{$t('admin.forbidden')}</h2>
+      <p>{$t('admin.forbiddenHelp')}</p>
+      <a class="mt-4 inline-block text-sm font-semibold underline underline-offset-4" href={$page.url.pathname.startsWith('/app/') ? '/app' : '/'}>{$t('header.map')}</a>
     </div>
   </PortalFrame>
 {:else}
-  <PortalFrame title={$t('admin.title')} description={$t('admin.subtitle')}>
+  <PortalFrame title={$t('admin.title')}>
     <UiTabsNav
       bind:value={tabNavValue}
       items={[
-        { value: 'edits', label: $t('admin.tabs.edits') },
-        { value: 'users', label: $t('admin.tabs.users') },
-        { value: 'data', label: $t('admin.tabs.data') },
-        { value: 'osm', label: $t('admin.tabs.osm') },
-        { value: 'filters', label: $t('admin.tabs.filters') },
-        { value: 'styles', label: $t('admin.tabs.styles') },
-        { value: 'settings', label: $t('admin.tabs.settings') }
+        { value: 'edits', icon: ClipboardCheckIcon, label: $t('admin.tabs.edits') },
+        { value: 'users', icon: UsersIcon, label: $t('admin.tabs.users') },
+        { value: 'data', icon: DatabaseIcon, label: $t('admin.tabs.data') },
+        { value: 'osm', icon: RefreshCwIcon, label: $t('admin.tabs.osm') },
+        { value: 'filters', icon: ListFilterIcon, label: $t('admin.tabs.filters') },
+        { value: 'styles', icon: LandmarkIcon, label: $t('admin.tabs.styles') },
+        { value: 'settings', icon: SettingsIcon, label: $t('admin.tabs.settings') }
       ]}
       onchange={handleTabNavChange}
     />

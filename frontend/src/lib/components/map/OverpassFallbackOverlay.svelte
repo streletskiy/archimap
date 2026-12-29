@@ -1,4 +1,5 @@
 <script>
+  import { prefersReducedMotion } from 'svelte/motion';
   import { locale, t } from '$lib/i18n/index';
   import { UiButton, UiCard } from '$lib/components/base';
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
@@ -102,10 +103,10 @@
     aria-labelledby={collapsed ? undefined : 'overpass-fallback-title'}
     aria-live="polite"
     aria-busy={loading ? 'true' : 'false'}
-    transition:fade={{ duration: 120 }}
+    transition:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}
   >
     {#if collapsed}
-      <div class="overpass-fallback-expand-shell" transition:scale={{ start: 0.9, duration: 140, easing: quintOut }}>
+      <div class="overpass-fallback-expand-shell" transition:scale={{ start: 0.9, duration: prefersReducedMotion.current ? 0 : 140, easing: quintOut }}>
         <UiButton
           type="button"
           variant="secondary"
@@ -119,7 +120,7 @@
         </UiButton>
       </div>
     {:else}
-      <div class="overpass-fallback-card-shell" transition:scale={{ start: 0.96, duration: 180, easing: quintOut }}>
+      <div class="overpass-fallback-card-shell" transition:scale={{ start: 0.96, duration: prefersReducedMotion.current ? 0 : 180, easing: quintOut }}>
         <UiCard padded className="overpass-fallback-card">
           <div class="overpass-fallback-header">
             <div class="overpass-fallback-titlewrap">

@@ -1,5 +1,5 @@
 <script>
-  import { formatUiDate, getStatusBadgeMeta, getSyncBadgeMeta, isOverpassBackedEdit } from '$lib/utils/edit-ui';
+  import { getEditFieldLabel, formatUiDate, getStatusBadgeMeta, getSyncBadgeMeta, isOverpassBackedEdit } from '$lib/utils/edit-ui';
   import { t, translateNow } from '$lib/i18n/index';
   import {
     UiButton,
@@ -112,14 +112,15 @@
           <p class="text-sm ui-text-subtle">{$t('admin.edits.noChanges')}</p>
         {:else}
           {#each selectedEdit.changes as change (`${change.field}`)}
-            <div class="rounded-lg border ui-border ui-surface-muted p-2">
-              <div class="mb-1 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm font-semibold ui-text-strong">{change.label || change.field}</p>
+            <div class="border-t ui-border pt-3">
+              <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-sm font-semibold ui-text-strong">{getEditFieldLabel(change, $t)}</p>
                 {#if !selectedEditIsReadOnly}
                   <div class="flex flex-wrap items-center gap-1">
                     <UiButton
                       type="button"
                       size="xs"
+                      aria-pressed={fieldDecisions[change.field] !== 'reject'}
                       variant={fieldDecisions[change.field] !== 'reject' ? 'primary' : 'secondary'}
                       onclick={() => (fieldDecisions = { ...fieldDecisions, [change.field]: 'accept' })}
                     >
@@ -128,6 +129,7 @@
                     <UiButton
                       type="button"
                       size="xs"
+                      aria-pressed={fieldDecisions[change.field] === 'reject'}
                       variant={fieldDecisions[change.field] === 'reject' ? 'primary' : 'secondary'}
                       onclick={() => (fieldDecisions = { ...fieldDecisions, [change.field]: 'reject' })}
                     >
@@ -136,13 +138,14 @@
                   </div>
                 {/if}
               </div>
-              <p class="edit-detail-break text-xs ui-text-muted">
-                <span class="line-through">{String(change.osmValue ?? $t('admin.edits.emptyValue'))}</span> ->
+              <p class="edit-detail-break text-sm ui-text-muted">
+                <span class="line-through">{String(change.osmValue ?? $t('admin.edits.emptyValue'))}</span> →
                 <strong>{String(change.localValue ?? $t('admin.edits.emptyValue'))}</strong>
               </p>
               {#if !selectedEditIsReadOnly && fieldDecisions[change.field] !== 'reject'}
                 <UiInput
                   className="mt-2"
+                  aria-label={getEditFieldLabel(change, $t)}
                   value={fieldValues[change.field] ?? ''}
                   oninput={(event) => (fieldValues = { ...fieldValues, [change.field]: event.currentTarget.value })}
                 />
@@ -160,7 +163,7 @@
         ></UiTextarea>
 
         {#if selectedEdit.canReassign}
-          <div class="space-y-2 rounded-xl border ui-border ui-surface-muted p-3">
+          <div class="space-y-2 border-t ui-border pt-3">
             <p class="text-sm font-semibold ui-text-strong">{$t('admin.edits.reassignTitle')}</p>
             <p class="text-xs ui-text-muted">{$t('admin.edits.reassignHelp')}</p>
             <div class="grid gap-2 sm:grid-cols-[120px_1fr_auto]">

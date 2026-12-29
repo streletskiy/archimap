@@ -20,3 +20,4 @@ export { default as UiTableHeader } from './UiTableHeader.svelte';
 export { default as UiTableRow } from './UiTableRow.svelte';
 export { default as UiTabsNav } from './UiTabsNav.svelte';
 export { default as UiTextarea } from './UiTextarea.svelte';
+export * as UiDialog from '$lib/components/ui/dialog';

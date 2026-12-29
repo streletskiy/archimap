@@ -13,33 +13,49 @@ const pending = new WeakMap<LibreMap, Map<string, object>>();
 const layerFills = new WeakMap<object, string>();
 type RoofFactory = typeof import('./hipped-roofs.js').createRoofLayer;
 let loadedFactory: RoofFactory | undefined;
-type Palette = { fill: string; enabled: boolean; materials: Set<MeshStandardMaterial> };
-const themes = new WeakMap<LibreMap, Palette>();
+type Palette = {
+  fill: string;
+  enabled: boolean;
+  filter: unknown[] | null;
+  materials: Set<MeshStandardMaterial>;
+};
+const themes = new WeakMap<object, Palette>();
 
-function palette(map: LibreMap): Palette {
+export function roofPalette(map: object): Palette {
   let state = themes.get(map);
   if (!state) {
-    state = { fill: BUILDING_FILLS.light, enabled: true, materials: new Set() };
+    state = { fill: BUILDING_FILLS.light, enabled: true, filter: null, materials: new Set() };
     themes.set(map, state);
   }
   return state;
 }
 
 export function buildingColorsEnabled(map: LibreMap) {
-  return palette(map).enabled;
+  return roofPalette(map).enabled;
 }
 
 // Keep the vertex colours and geometry cached when switching to monochrome.
 function paintMaterial(material: MeshStandardMaterial, state: Palette) {
-  if (material.vertexColors !== state.enabled) {
-    material.vertexColors = state.enabled;
+  const useVertices = state.enabled || state.filter !== null;
+  if (material.vertexColors !== useVertices) {
+    material.vertexColors = useVertices;
     material.needsUpdate = true;
   }
-  material.color.set(state.enabled ? '#ffffff' : state.fill);
+  material.color.set(useVertices ? '#ffffff' : state.fill);
+}
+
+// Keep the expression even while the 3D layer is detached or still loading.
+export function setRoofFilter(map: object | null | undefined, filter: unknown[] | null) {
+  if (!map) return;
+  const state = roofPalette(map);
+  if (state.filter === filter) return;
+  state.filter = filter;
+  for (const material of state.materials) paintMaterial(material, state);
+  (map as LibreMap).triggerRepaint?.();
 }
 
 export function registerRoofMaterial(map: LibreMap, material: MeshStandardMaterial) {
-  const state = palette(map);
+  const state = roofPalette(map);
   state.materials.add(material);
   paintMaterial(material, state);
   return () => state.materials.delete(material);
@@ -53,7 +69,7 @@ export function removeBuildingRoofs(map: LibreMap, source: string) {
 }
 
 export function setRoofTheme(map: LibreMap, fill: string, enabled = buildingColorsEnabled(map)) {
-  const state = palette(map);
+  const state = roofPalette(map);
   if (state.fill === fill && state.enabled === enabled) return;
   state.fill = fill;
   state.enabled = enabled;
@@ -70,7 +86,7 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
     removeBuildingRoofs(map, source);
     return;
   }
-  const { fill, enabled: colored } = palette(map);
+  const { fill, enabled: colored } = roofPalette(map);
   // The mesh builder bakes the theme fallback into untagged faces. Replace the
   // custom layer only on a real theme change, reusing the loaded source tiles.
   const current = map.getLayer(id);
@@ -111,7 +127,7 @@ export function syncBuildingRoofs(map: LibreMap, wallId: string, enabled: boolea
     active.delete(id);
     if (!map.getLayer(wallId) || map.getLayer(id)) return;
     const partId = source + '-part-extrusion';
-    const { fill } = palette(map);
+    const { fill } = roofPalette(map);
     const roofs = createRoofLayer({
       id,
       source,

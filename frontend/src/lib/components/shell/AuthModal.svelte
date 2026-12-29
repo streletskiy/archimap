@@ -1,7 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import { createPageStore } from '$lib/stores/page.svelte';
-  import { UiButton, UiInput } from '$lib/components/base';
+  import { UiButton, UiInput, UiLabel } from '$lib/components/base';
   import LoginForm from '$lib/components/login-form.svelte';
   import SignupForm from '$lib/components/signup-form.svelte';
   import { t, translateNow } from '$lib/i18n/index';
@@ -56,16 +56,35 @@
   function closeOnKeydown(event) {
     if (event.key === 'Escape') {
       closeAuth();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const controls = modalEl?.querySelectorAll('button:enabled, input:enabled, a[href]');
+    if (!controls?.length) return;
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && (event.target === first || event.target === modalEl)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && event.target === last) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
+  function focusAuthPanel() {
+    void tick().then(() => modalEl?.focus());
+  }
+
   function showAuthTab(tab) {
+    focusAuthPanel();
     authTab = tab === 'register' ? 'register' : 'login';
     resetMode = false;
     status = '';
   }
 
   function openResetMode() {
+    focusAuthPanel();
     resetMode = true;
     authTab = 'login';
     status = '';
@@ -271,7 +290,7 @@
   $effect.pre(() => {
     if (open && !hadOpenState) {
       hadOpenState = true;
-      tick().then(() => modalEl?.focus());
+      focusAuthPanel();
     } else if (!open && hadOpenState) {
       hadOpenState = false;
     }
@@ -299,15 +318,16 @@
     >
       {#if registerPendingEmail}
         <AuthCardShell
+          imageUrl="/images/auth/register.webp"
           title={$t('header.confirmRegistration')}
           subtitle={$t('header.authConfirmSubtitle')}
           bodyClassName="grid content-center"
           onclose={closeAuth}
         >
-          <h2 id="auth-modal-title" class="sr-only">{$t('header.confirmRegistration')}</h2>
           <form class="auth-stage-form" onsubmit={submitRegisterConfirm}>
-            <UiInput value={registerPendingEmail} readonly />
+            <UiInput aria-label={$t('header.email')} value={registerPendingEmail} readonly />
             <UiInput
+              aria-label={$t('header.confirmCode')}
               bind:value={regCode}
               inputmode="numeric"
               maxlength="6"
@@ -321,21 +341,23 @@
         </AuthCardShell>
       {:else if resetMode}
         <AuthCardShell
+          imageUrl="/images/auth/recovery.webp"
           title={$t('header.changePassword')}
           subtitle={$t('header.authResetSubtitle')}
           bodyClassName="grid content-center"
           onclose={closeAuth}
         >
-          <h2 id="auth-modal-title" class="sr-only">{$t('header.changePassword')}</h2>
           <div class="auth-stage-stack">
             <form class="auth-stage-form" onsubmit={submitResetRequest}>
-              <UiInput
-                bind:value={resetEmail}
-                type="email"
-                placeholder={$t('header.emailAccount')}
-                required
-                autocomplete="email"
-              />
+              <div class="grid gap-1.5">
+                <UiLabel for="resetEmail">{$t('header.emailAccount')}</UiLabel>
+                <UiInput id="resetEmail"
+                  bind:value={resetEmail}
+                  type="email"
+                  required
+                  autocomplete="email"
+                />
+              </div>
               <UiButton variant="secondary" type="submit" className="w-full">
                 {$t('header.sendResetLink')}
               </UiButton>
@@ -344,14 +366,19 @@
             <div class="auth-stage-divider" aria-hidden="true"></div>
 
             <form class="auth-stage-form" onsubmit={submitResetConfirm}>
-              <UiInput bind:value={resetToken} placeholder={$t('header.resetToken')} required />
-              <UiInput
-                bind:value={resetNewPassword}
-                type="password"
-                placeholder={$t('header.newPassword')}
-                required
-                autocomplete="new-password"
-              />
+              <div class="grid gap-1.5">
+                <UiLabel for="resetToken">{$t('header.resetToken')}</UiLabel>
+                <UiInput id="resetToken" bind:value={resetToken} required />
+              </div>
+              <div class="grid gap-1.5">
+                <UiLabel for="resetNewPassword">{$t('header.newPassword')}</UiLabel>
+                <UiInput id="resetNewPassword"
+                  bind:value={resetNewPassword}
+                  type="password"
+                  required
+                  autocomplete="new-password"
+                />
+              </div>
               <UiButton type="submit" className="w-full">
                 {$t('header.changePassword')}
               </UiButton>
@@ -363,40 +390,34 @@
           </div>
         </AuthCardShell>
       {:else if authTab === 'register'}
-        <div aria-labelledby="auth-modal-title">
-          <h2 id="auth-modal-title" class="sr-only">{$t('header.tabRegister')}</h2>
-          <SignupForm
-            bind:firstName={regFirstName}
-            bind:lastName={regLastName}
-            bind:email={regEmail}
-            bind:password={regPassword}
-            bind:passwordConfirm={regPasswordConfirm}
-            {termsHref}
-            {privacyHref}
-            pending={registerStartInFlight}
-            onsubmit={submitRegisterStart}
-            onclose={closeAuth}
-            onswitch={() => showAuthTab('login')}
-          />
-        </div>
+        <SignupForm
+          bind:firstName={regFirstName}
+          bind:lastName={regLastName}
+          bind:email={regEmail}
+          bind:password={regPassword}
+          bind:passwordConfirm={regPasswordConfirm}
+          {termsHref}
+          {privacyHref}
+          pending={registerStartInFlight}
+          onsubmit={submitRegisterStart}
+          onclose={closeAuth}
+          onswitch={() => showAuthTab('login')}
+        />
       {:else}
-        <div aria-labelledby="auth-modal-title">
-          <h2 id="auth-modal-title" class="sr-only">{$t('header.tabLogin')}</h2>
-          <LoginForm
-            bind:email={loginEmail}
-            bind:password={loginPassword}
-            {termsHref}
-            {privacyHref}
-            onsubmit={submitLogin}
-            onforgot={openResetMode}
-            onclose={closeAuth}
-            onswitch={() => showAuthTab('register')}
-          />
-        </div>
+        <LoginForm
+          bind:email={loginEmail}
+          bind:password={loginPassword}
+          {termsHref}
+          {privacyHref}
+          onsubmit={submitLogin}
+          onforgot={openResetMode}
+          onclose={closeAuth}
+          onswitch={() => showAuthTab('register')}
+        />
       {/if}
 
       {#if status}
-        <p class="status">{status}</p>
+        <p class="status" role="status">{status}</p>
       {/if}
     </div>
   </div>
@@ -429,6 +450,10 @@
     position: relative;
     z-index: 1;
     pointer-events: auto;
+  }
+
+  .auth-modal:focus {
+    outline: none;
   }
 
   .auth-stage-stack,

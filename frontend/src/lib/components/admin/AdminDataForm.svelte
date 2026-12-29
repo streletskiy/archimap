@@ -5,72 +5,51 @@
   let { controller = null, formId = 'admin-data-region-form', regionDraft = null } = $props();
 </script>
 
-<form id={formId} class="data-form-card space-y-3 rounded-2xl p-3 min-w-0" onsubmit={controller.saveDataRegion}>
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div class="min-w-0 space-y-0.5">
-      <h4 class="text-sm font-semibold ui-text-strong">
-        {$regionDraft.id ? $t('admin.data.form.editTitle') : $t('admin.data.form.newTitle')}
-      </h4>
-      <p class="text-xs ui-text-muted">{$t('admin.data.form.description')}</p>
-    </div>
-  </div>
-
-  {#if !$regionDraft.id && !$regionDraft.extractId}
-    <div class="rounded-xl border ui-border ui-surface-brand px-3 py-3 text-sm ui-text-body">
-      {$t('admin.data.form.mapHint')}
-    </div>
+<form id={formId} class="min-w-0 space-y-3 px-1 pb-1" onsubmit={controller.saveDataRegion}>
+  {#if $regionDraft.id}
+    <p class="text-sm ui-text-muted">{$t('admin.data.form.description')}</p>
   {/if}
 
   <div class="space-y-3 min-w-0">
     <div class="flex flex-wrap items-center gap-3 min-w-0">
-      <label class="flex min-w-[16rem] flex-[1.45] items-center gap-2 text-sm ui-text-body">
-        <span class="shrink-0 text-[11px] font-semibold uppercase tracking-wide ui-text-muted">{$t('admin.data.form.regionName')}</span>
+      <label class="grid min-w-0 flex-[1.45_1_15rem] gap-1.5 text-sm ui-text-body">
+        <span class="text-sm font-semibold ui-text-body">{$t('admin.data.form.regionName')}</span>
         <UiInput
-          size="xs"
           className="min-w-0 flex-1"
           value={$regionDraft.name}
           oninput={(event) => controller.patchRegionDraft({ name: event.currentTarget.value })}
           placeholder={$t('admin.data.form.regionNamePlaceholder')}
         />
       </label>
-      <label class="flex min-w-[14rem] flex-[1.1] items-center gap-2 text-sm ui-text-body">
-        <span class="shrink-0 text-[11px] font-semibold uppercase tracking-wide ui-text-muted">{$t('admin.data.form.slug')}</span>
+      <label class="grid min-w-0 flex-[1.1_1_13rem] gap-1.5 text-sm ui-text-body">
+        <span class="text-sm font-semibold ui-text-body">{$t('admin.data.form.slug')}</span>
         <UiInput
-          size="xs"
           className="min-w-0 flex-1"
           value={$regionDraft.slug}
           oninput={(event) => controller.patchRegionDraft({ slug: event.currentTarget.value })}
           placeholder={$t('admin.data.form.slugPlaceholder')}
         />
       </label>
-      <div class="flex min-w-[8rem] items-center gap-2 rounded-xl border ui-border ui-surface-soft px-3 py-2">
-        <span class="shrink-0 text-[11px] font-semibold uppercase tracking-wide ui-text-muted">{$t('common.id')}</span>
-        <span class="truncate text-sm font-semibold ui-text-strong">{$regionDraft.id ? `#${$regionDraft.id}` : '---'}</span>
-      </div>
     </div>
 
-    <div class="rounded-xl border ui-border ui-surface-base px-3 py-2.5">
+    <div class="border-t ui-border pt-3">
       <p class="text-xs font-semibold uppercase tracking-wide ui-text-muted">{$t('admin.data.form.selectedExtract')}</p>
       {#if $regionDraft.extractId && $regionDraft.extractSource}
-        <p class="mt-2 text-sm font-medium ui-text-strong break-words line-clamp-3">
-          {String($regionDraft.extractLabel || $regionDraft.name || $regionDraft.extractId || '').trim()}
-        </p>
-        <p class="mt-1 text-xs ui-text-subtle break-all line-clamp-2">{$regionDraft.extractSource} · {$regionDraft.extractId}</p>
+        {#if $regionDraft.extractLabel && $regionDraft.extractLabel !== $regionDraft.name}
+          <p class="mt-2 break-words text-sm font-medium ui-text-strong">{$regionDraft.extractLabel}</p>
+        {/if}
+        <p class="mt-1 text-xs ui-text-subtle break-all">{$regionDraft.extractSource} · {$regionDraft.extractId}</p>
       {:else}
         <p class="mt-2 text-sm ui-text-subtle">{$t('admin.data.form.selectedExtractEmpty')}</p>
       {/if}
     </div>
 
-    <details class="rounded-xl border ui-border ui-surface-base px-3 py-2.5">
+    <details class="border-t ui-border pt-3">
       <summary class="cursor-pointer text-sm font-semibold ui-text-strong">
         {$t('admin.data.form.advancedTitle')}
       </summary>
 
       <div class="mt-3 space-y-3">
-        <p class="text-sm ui-text-body">
-          {$t('admin.data.form.mapHint')}
-        </p>
-
         {#if $regionDraft.extractResolutionStatus !== 'resolved' && $regionDraft.extractResolutionError}
           <p class="text-xs ui-text-danger break-words">{$regionDraft.extractResolutionError}</p>
         {/if}
@@ -143,11 +122,3 @@
     </details>
   </div>
 </form>
-
-<style>
-  .data-form-card {
-    border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-soft);
-  }
-</style>

@@ -1,5 +1,4 @@
 <script>
-  import { get } from 'svelte/store';
   import { onMount } from 'svelte';
   import { createPageStore } from '$lib/stores/page.svelte';
   import FilterIcon from '$lib/components/icons/FilterIcon.svelte';
@@ -25,7 +24,6 @@
   let authPreferredTab = $state('login');
   let authRequestId = $state(0);
   let filterOpen = $state(false);
-  let searchText = $state('');
   let visibleFilterCount = $state(0);
   let authLoadAttempt = $state(0);
   let filterLoadAttempt = $state(0);
@@ -65,6 +63,7 @@
   }
 
   function openAuth(tab = 'login') {
+    menuTrigger?.focus();
     authPreferredTab = tab === 'register' ? 'register' : 'login';
     authRequestId = Date.now() + Math.random();
     authOpen = true;
@@ -74,6 +73,11 @@
   function toggleFilterPanel() {
     menuOpen = false;
     filterOpen = !filterOpen;
+  }
+
+  function closeFilter() {
+    filterOpen = false;
+    filterTrigger?.focus();
   }
 
   function toggleMenuPanel() {
@@ -87,7 +91,7 @@
   }
 
   function openMobileSearch() {
-    const text = String(searchText || '').trim().slice(0, 120);
+    const text = String($searchState.query || '').trim().slice(0, 120);
     setSearchQuery(text);
     openSearchModal(text);
     if (text.length >= 2) {
@@ -95,10 +99,7 @@
     }
   }
 
-  onMount(() => {
-    loadMe();
-    searchText = String(get(searchState)?.query || '');
-  });
+  onMount(() => { void loadMe(); });
   let hasAuthLink = $derived(['registerToken', 'resetToken', 'reset'].some((key) => $page.url.searchParams.has(key)));
   let currentPathname = $derived($page.url.pathname);
   let basePrefix = $derived(currentPathname === '/app' || currentPathname.startsWith('/app/') ? '/app' : '');
@@ -126,34 +127,42 @@
   ]);
   let userInitials = $derived(getUserInitials($session.user));
   let menuIdentityLabel = $derived($session.authenticated ? getUserLabel($session.user) : $t('common.appName'));
+  let menuTrigger = $state(null);
+  let filterTrigger = $state(null);
+
+  function dismissPanel(event) {
+    if (event.key !== 'Escape' || event.defaultPrevented || (!menuOpen && !filterOpen)) return;
+    if (event.target?.closest?.('[role="listbox"], [role="dialog"]')) return;
+    event.preventDefault();
+    const trigger = menuOpen ? menuTrigger : filterTrigger;
+    closeFloatingPanels();
+    trigger?.focus();
+  }
 </script>
+
+<svelte:window onkeydown={dismissPanel} />
 
 <header class="nav-shell">
   <div class="nav">
     <div class="brand-cluster">
-      <a href={mapHref} class="logo" aria-label={$t('common.appName')}>
-        <span class="logo-copy">
-          <span class="logo-name">{$t('common.appName')}</span>
-        </span>
-      </a>
+      <a href={mapHref} class="logo">{$t('common.appName')}</a>
 
       <nav class="nav-links" aria-label={$t('header.openMenu')}>
         {#each primaryLinks as link (link.href)}
-          <a href={link.href} class={{ active: link.active }} onclick={() => (menuOpen = false)}>{link.label}</a>
+          <a href={link.href} aria-current={link.active ? 'page' : undefined} class={{ active: link.active }} onclick={() => (menuOpen = false)}>{link.label}</a>
         {/each}
       </nav>
     </div>
 
     {#if isMapRoute}
-      <SearchInput bind:value={searchText} />
-    {:else}
-      <div class="nav-center-spacer" aria-hidden="true"></div>
+      <SearchInput />
     {/if}
 
     <div class="right-controls">
       {#if isMapRoute}
         <button
           type="button"
+          bind:this={filterTrigger}
           data-testid="filter-trigger"
           class={['filter-trigger', { active: filterOpen, 'has-rules': visibleFilterCount > 0 }]}
           aria-label={$t('header.openFilters')}
@@ -161,16 +170,12 @@
           onclick={toggleFilterPanel}
         >
           <FilterIcon class="filter-trigger-icon" width="20" height="20" />
-          <span class="filter-trigger-copy">
-            <span class="filter-trigger-title">{$t('header.filterTitle')}</span>
-          </span>
+          <span class="filter-trigger-title">{$t('header.filterTitle')}</span>
           {#if visibleFilterCount > 0}
             <span class="filter-trigger-badge">{visibleFilterCount}</span>
           {/if}
         </button>
-      {/if}
 
-      {#if isMapRoute}
         <button
           type="button"
           class="icon-btn search-mobile-btn"
@@ -183,6 +188,7 @@
 
       <button
         type="button"
+        bind:this={menuTrigger}
         class={['menu-btn-trigger', { guest: !$session.authenticated }]}
         aria-label={$t('header.openMenu')}
         aria-expanded={menuOpen}
@@ -202,15 +208,16 @@
     <button
       type="button"
       class="nav-backdrop"
+      tabindex="-1"
       aria-label={$t('header.closePanels')}
       onclick={closeFloatingPanels}
     ></button>
   {/if}
 
-{#if filterOpen && isMapRoute}
+  {#if filterOpen && isMapRoute}
     {#key filterLoadAttempt}
       {#await import('$lib/components/shell/FilterPanel.svelte') then panel}
-        <panel.default open={true} bind:visibleCount={visibleFilterCount} onclose={() => (filterOpen = false)} />
+        <panel.default open={true} bind:visibleCount={visibleFilterCount} onclose={closeFilter} />
       {:catch}
         <div class="panel-load-error" role="alert">{$t('common.loadFailed')} <UiButton onclick={() => filterLoadAttempt += 1}>{$t('common.retry')}</UiButton></div>
       {/await}
@@ -255,9 +262,9 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.65rem 0.75rem 0.65rem 1.1rem;
+    padding: 0.55rem 0.65rem 0.55rem 1rem;
     border: 1px solid var(--panel-border);
-    border-radius: 1.35rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--nav-shadow);
     pointer-events: auto;
@@ -274,22 +281,10 @@
   }
 
   .logo {
-    display: flex;
-    align-items: center;
-    gap: 0;
-    min-width: 0;
     text-decoration: none;
-  }
-
-  .logo-copy {
-    display: grid;
-    gap: 0;
-    min-width: 0;
-  }
-
-  .logo-name {
     font-family: var(--font-display);
-    font-size: 1.25rem;
+    font-size: 1.28rem;
+    letter-spacing: -0.045em;
     font-weight: 800;
     color: var(--fg-strong);
     line-height: 1;
@@ -303,11 +298,11 @@
 
   .nav-links a {
     padding: 0.48rem 0.78rem;
-    border-radius: 999px;
+    border-radius: var(--control-radius);
     color: var(--muted-strong);
     text-decoration: none;
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: 0.875rem;
+    font-weight: 600;
     transition: background-color 0.18s ease, color 0.18s ease;
   }
 
@@ -318,12 +313,6 @@
   .nav-links a.active {
     background: var(--accent-soft);
     color: var(--accent-ink);
-  }
-
-  .nav-center-spacer {
-    min-width: 0;
-    width: 100%;
-    min-height: 3rem;
   }
 
   .icon-btn,
@@ -339,23 +328,23 @@
   .icon-btn:hover,
   .menu-btn-trigger:hover,
   .filter-trigger:hover {
-    transform: translateY(-1px);
     border-color: var(--panel-border-strong);
     background: var(--ui-surface-hover);
     color: var(--fg-strong);
-    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.1);
+
   }
 
   .icon-btn {
-    width: 2.7rem;
-    height: 2.7rem;
-    border-radius: 0.9rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--control-radius);
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
   .right-controls {
+    grid-column: -2;
     display: flex;
     align-items: center;
     gap: 0.55rem;
@@ -366,20 +355,14 @@
     display: inline-flex;
     align-items: center;
     gap: 0.7rem;
-    min-height: 2.9rem;
+    min-height: 2.75rem;
     padding: 0.45rem 0.55rem 0.45rem 0.9rem;
-    border-radius: 1rem;
+    border-radius: var(--control-radius);
   }
 
   .filter-trigger.active,
   .filter-trigger.has-rules {
     border-color: color-mix(in srgb, var(--accent) 32%, var(--panel-border));
-  }
-
-  .filter-trigger-copy {
-    display: grid;
-    gap: 0;
-    text-align: left;
   }
 
   .filter-trigger-title {
@@ -396,24 +379,24 @@
     height: 1.55rem;
     padding: 0 0.38rem;
     border-radius: 999px;
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-brass) 100%);
+    background: var(--accent);
     color: var(--accent-contrast);
     font-size: 0.73rem;
     font-weight: 800;
   }
 
   .menu-btn-trigger {
-    min-height: 2.9rem;
+    min-height: 2.75rem;
     max-width: 14rem;
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
     padding: 0.38rem 0.55rem;
-    border-radius: 1rem;
+    border-radius: var(--control-radius);
   }
 
   .menu-btn-trigger.guest {
-    width: 2.9rem;
+    width: 2.75rem;
     justify-content: center;
   }
 
@@ -436,8 +419,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.82rem;
-    font-weight: 700;
+    font-size: 0.875rem;
+    font-weight: 600;
     color: var(--fg-strong);
   }
 
@@ -456,7 +439,7 @@
   }
 
   @media (max-width: 1180px) {
-    .filter-trigger-copy {
+    .filter-trigger-title {
       display: none;
     }
 
@@ -472,41 +455,56 @@
   }
 
   @media (max-width: 768px) {
-    .nav-center-spacer {
-      display: none;
-    }
-
-    .search-mobile-btn {
-      display: inline-flex;
-    }
-
-    .filter-trigger {
-      width: 2.7rem;
-      height: 2.7rem;
-      min-width: 2.7rem;
-      min-height: 2.7rem;
-      padding: 0;
-      gap: 0;
-      justify-content: center;
-      border-radius: 0.9rem;
-    }
-
-    .filter-trigger-copy,
-    .filter-trigger-badge {
-      display: none;
+    .nav-shell {
+      padding: calc(0.375rem + env(safe-area-inset-top, 0px)) 0.5rem 0;
+      --nav-shadow: 0 2px 8px rgb(15 23 42 / 9%);
     }
 
     .nav {
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.55rem;
+      gap: 0.25rem;
+      padding: 0.125rem 0.1875rem 0.125rem 0.875rem;
+      border-radius: var(--radius-md);
     }
 
-    .logo-name {
-      font-size: 1.1rem;
+    .logo {
+      display: flex;
+      align-items: center;
+      min-height: 2.75rem;
+      font-size: 1.125rem;
     }
 
-    .menu-btn-label {
-      display: none;
+    .right-controls { gap: 0.125rem; }
+    .menu-btn-label { display: none; }
+
+    .filter-trigger,
+    .menu-btn-trigger,
+    .search-mobile-btn {
+      display: inline-flex;
+      justify-content: center;
+      padding: 0;
+      width: 2.75rem;
+      height: 2.75rem;
+      border: 0;
+      color: var(--fg-strong);
+    }
+
+    .filter-trigger { position: relative; }
+
+    .filter-trigger.active,
+    .menu-btn-trigger[aria-expanded='true'] {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .filter-trigger-badge {
+      position: absolute;
+      right: 0;
+      top: 0;
+      min-width: 1.125rem;
+      height: 1.125rem;
+      padding-inline: 0.25rem;
+      font-size: 0.6875rem;
     }
   }
 </style>

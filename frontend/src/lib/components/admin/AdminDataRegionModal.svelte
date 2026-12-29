@@ -18,6 +18,7 @@
     open = false,
     regionDraft = null,
     selectedRegion = null,
+    onChooseRegion = undefined,
     regionSaving = false,
     regionDeleting = false,
     regionSyncBusy = false,
@@ -54,6 +55,12 @@
     onClose?.();
   }
 
+  async function chooseOnMap() {
+    closeModal();
+    await tick();
+    onChooseRegion?.();
+  }
+
   function onModalKeydown(event) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -62,6 +69,8 @@
   }
 
   function getRegionTitle(currentDraft = null, currentSelectedRegion = null) {
+    if (!currentDraft?.id) return $t('admin.data.form.newTitle');
+
     const draftName = String(currentDraft?.name || '').trim();
     if (draftName) return draftName;
 
@@ -71,7 +80,7 @@
     const draftSlug = String(currentDraft?.slug || '').trim();
     if (draftSlug) return draftSlug;
 
-    return currentDraft?.id ? `#${currentDraft.id}` : $t('admin.data.form.newTitle');
+    return `#${currentDraft.id}`;
   }
 
   function getRegionMetaLine(currentDraft = null, currentSelectedRegion = null) {
@@ -111,8 +120,7 @@
   }
 
   let modalTitle = $derived(getRegionTitle($regionDraft, selectedRegion));
-  let modalMetaLine = $derived(getRegionMetaLine($regionDraft, selectedRegion));
-  let modalAriaLabel = $derived(modalTitle);
+  let modalMetaLine = $derived($regionDraft.id ? getRegionMetaLine($regionDraft, selectedRegion) : '');
   let selectedStatusMeta = $derived(controller.getRegionStatusMeta(selectedRegion?.lastSyncStatus, selectedRegion));
   let selectedUpdateMeta = $derived(controller.getRegionUpdateMeta(selectedRegion));
   let syncBlockedReason = $derived($regionDraft.id ? controller.getRegionSyncBlockedReason(selectedRegion) : '');
@@ -402,15 +410,15 @@
       bind:this={modalEl}
       role="dialog"
       aria-modal="true"
-      aria-label={modalAriaLabel}
+      aria-labelledby="region-editor-title"
       tabindex="-1"
       onkeydown={onModalKeydown}
     >
       <div class="data-region-modal-header">
         <div class="min-w-0 space-y-1">
-          <h2 class="truncate text-lg font-bold ui-text-strong">{modalTitle}</h2>
+          <h2 id="region-editor-title" class="break-words text-lg font-bold ui-text-strong">{modalTitle}</h2>
           {#if modalMetaLine}
-            <p class="text-xs ui-text-subtle">{modalMetaLine}</p>
+            <p class="break-all text-xs ui-text-subtle">{modalMetaLine}</p>
           {/if}
           {#if dataStatus}
             <p class="text-sm ui-text-muted">{dataStatus}</p>
@@ -430,191 +438,211 @@
         </UiButton>
       </div>
 
+      {#snippet saveButton()}
+        <UiButton
+          type="submit"
+          form={REGION_FORM_ID}
+          size="xs"
+          className="data-region-status-action-button"
+          disabled={regionSaving
+            || regionDeleting
+            || !String($regionDraft.extractId || '').trim()
+            || !String($regionDraft.extractSource || '').trim()
+            || !String($regionDraft.name || '').trim()
+            || !String($regionDraft.slug || '').trim()}
+        >
+          {$regionDraft.id ? $t('admin.data.form.saveRegion') : $t('admin.data.form.createRegion')}
+        </UiButton>
+      {/snippet}
       <div class="data-region-modal-body">
-        <section class="data-region-status-card min-w-0 text-sm ui-text-body">
-          <div class="data-region-status-head">
-            <div class="min-w-0 space-y-1">
-              <div class="flex min-w-0 items-center gap-2">
-                <h4 class="text-sm font-semibold ui-text-strong">{$t('admin.data.form.currentStatus')}</h4>
-                <span
-                  class="badge-pill data-status-pill rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                  data-tone={selectedStatusMeta.tone}>{selectedStatusMeta.text}</span
-                >
+        {#if $regionDraft.id}
+          <section class="data-region-status-card min-w-0 text-sm ui-text-body">
+            <div class="data-region-status-head">
+              <div class="min-w-0 space-y-1">
+                <div class="flex min-w-0 items-center gap-2">
+                  <h4 class="text-sm font-semibold ui-text-strong">{$t('admin.data.form.currentStatus')}</h4>
+                  <span
+                    class="badge-pill data-status-pill rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    data-tone={selectedStatusMeta.tone}>{selectedStatusMeta.text}</span
+                  >
+                </div>
+                {#if syncBlockedReason}
+                  <p class="text-xs ui-text-subtle break-words">{syncBlockedReason}</p>
+                {/if}
               </div>
-              {#if syncBlockedReason}
-                <p class="text-xs ui-text-subtle break-words">{syncBlockedReason}</p>
-              {/if}
             </div>
-          </div>
 
-          <div class="data-region-status-divider"></div>
+            <div class="data-region-status-divider"></div>
 
-          {#if syncIsActive}
-            <div class="data-region-stage-panel" role="status" aria-live="polite">
-              <div class="data-region-stage-head">
-                <span class="data-region-stage-spinner" aria-hidden="true"></span>
-                <div class="min-w-0 flex-1">
-                  <div class="data-region-stage-title">
-                    {$t('admin.data.form.syncStageTitle')}:
-                    <span class="data-region-stage-name">{activeStageLabel || $t('admin.data.form.syncStageWorking')}</span>
-                    <span class="data-region-stage-percent">{activeStageDisplayProgress}%</span>
+            {#if syncIsActive}
+              <div class="data-region-stage-panel" role="status" aria-live="polite">
+                <div class="data-region-stage-head">
+                  <span class="data-region-stage-spinner" aria-hidden="true"></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="data-region-stage-title">
+                      {$t('admin.data.form.syncStageTitle')}:
+                      <span class="data-region-stage-name">{activeStageLabel || $t('admin.data.form.syncStageWorking')}</span>
+                      <span class="data-region-stage-percent">{activeStageDisplayProgress}%</span>
+                    </div>
+                    {#if activeStageDetail}
+                      <div class="data-region-stage-detail">{activeStageDetail}</div>
+                    {/if}
                   </div>
-                  {#if activeStageDetail}
-                    <div class="data-region-stage-detail">{activeStageDetail}</div>
-                  {/if}
+                </div>
+
+                <div class="data-region-pipeline-steps">
+                  {#each pipeline.steps as step}
+                    <div
+                      class="data-region-pipeline-step"
+                      data-state={step.state}
+                      title={step.label}
+                    >
+                      <div class="data-region-pipeline-dot"></div>
+                      <span class="data-region-pipeline-label">{step.label}</span>
+                    </div>
+                  {/each}
+                </div>
+
+                <div
+                  class="data-region-stage-progress"
+                  role="progressbar"
+                  aria-label={$t('admin.data.form.syncStageProgressLabel')}
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={activeStageDisplayProgress}
+                >
+                  <div class="data-region-stage-progress-bar" style="width: {activeStageDisplayProgress}%"></div>
                 </div>
               </div>
+            {/if}
 
-              <div class="data-region-pipeline-steps">
-                {#each pipeline.steps as step}
-                  <div
-                    class="data-region-pipeline-step"
-                    data-state={step.state}
-                    title={step.label}
-                  >
-                    <div class="data-region-pipeline-dot"></div>
-                    <span class="data-region-pipeline-label">{step.label}</span>
-                  </div>
-                {/each}
+            <dl class="data-region-status-grid">
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.lastSync')}</dt>
+                <dd class="data-region-status-value">{formatUiDate(selectedRegion?.lastSuccessfulSyncAt) || '---'}</dd>
               </div>
-
-              <div
-                class="data-region-stage-progress"
-                role="progressbar"
-                aria-label={$t('admin.data.form.syncStageProgressLabel')}
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow={activeStageDisplayProgress}
-              >
-                <div class="data-region-stage-progress-bar" style="width: {activeStageDisplayProgress}%"></div>
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.updateStatus')}</dt>
+                <dd class="data-region-status-value">{selectedUpdateMeta.text}</dd>
               </div>
-            </div>
-          {/if}
-
-          <dl class="data-region-status-grid">
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.lastSync')}</dt>
-              <dd class="data-region-status-value">{formatUiDate(selectedRegion?.lastSuccessfulSyncAt) || '---'}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.updateStatus')}</dt>
-              <dd class="data-region-status-value">{selectedUpdateMeta.text}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.sourceDataUpdatedAt')}</dt>
-              <dd class="data-region-status-value">{formatUiDate(selectedRegion?.sourceDataUpdatedAt) || '---'}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.upstreamLatest')}</dt>
-              <dd class="data-region-status-value">{formatUiDate(selectedRegion?.latestSourceDataUpdatedAt) || '---'}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.nextSync')}</dt>
-              <dd class="data-region-status-value">{formatUiDate(selectedRegion?.nextSyncAt) || '---'}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.lastFinished')}</dt>
-              <dd class="data-region-status-value">{formatUiDate(selectedRegion?.lastSyncFinishedAt) || '---'}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.pmtilesSize')}</dt>
-              <dd class="data-region-status-value">{controller.formatStorageBytes(selectedRegion?.pmtilesBytes)}</dd>
-            </div>
-            <div class="data-region-status-item">
-              <dt class="data-region-status-label">{$t('admin.data.form.dbSize')}</dt>
-              <dd class="data-region-status-value">
-                {selectedRegion?.dbBytesApproximate ? '~' : ''}{controller.formatStorageBytes(selectedRegion?.dbBytes)}
-              </dd>
-            </div>
-            <div class="data-region-status-item data-region-status-item--wide data-region-status-item--bounds">
-              <div class="data-region-status-item-main">
-                <dt class="data-region-status-label">{$t('admin.data.form.bounds')}</dt>
-                <dd class="data-region-status-value break-words">{formatBounds(selectedRegion?.bounds)}</dd>
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.sourceDataUpdatedAt')}</dt>
+                <dd class="data-region-status-value">{formatUiDate(selectedRegion?.sourceDataUpdatedAt) || '---'}</dd>
               </div>
-              <div class="data-region-status-actions">
-                <UiButton
-                  type="submit"
-                  form={REGION_FORM_ID}
-                  size="xs"
-                  className="data-region-status-action-button"
-                  disabled={regionSaving
-                    || regionDeleting
-                    || !String($regionDraft.extractId || '').trim()
-                    || !String($regionDraft.extractSource || '').trim()
-                    || !String($regionDraft.name || '').trim()
-                    || !String($regionDraft.slug || '').trim()}
-                >
-                  {$regionDraft.id ? $t('admin.data.form.saveRegion') : $t('admin.data.form.createRegion')}
-                </UiButton>
-                {#if $regionDraft.id}
-                  {#if syncIsActive}
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.upstreamLatest')}</dt>
+                <dd class="data-region-status-value">{formatUiDate(selectedRegion?.latestSourceDataUpdatedAt) || '---'}</dd>
+              </div>
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.nextSync')}</dt>
+                <dd class="data-region-status-value">{formatUiDate(selectedRegion?.nextSyncAt) || '---'}</dd>
+              </div>
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.lastFinished')}</dt>
+                <dd class="data-region-status-value">{formatUiDate(selectedRegion?.lastSyncFinishedAt) || '---'}</dd>
+              </div>
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.pmtilesSize')}</dt>
+                <dd class="data-region-status-value">{controller.formatStorageBytes(selectedRegion?.pmtilesBytes)}</dd>
+              </div>
+              <div class="data-region-status-item">
+                <dt class="data-region-status-label">{$t('admin.data.form.dbSize')}</dt>
+                <dd class="data-region-status-value">
+                  {selectedRegion?.dbBytesApproximate ? '~' : ''}{controller.formatStorageBytes(selectedRegion?.dbBytes)}
+                </dd>
+              </div>
+              <div class="data-region-status-item data-region-status-item--wide data-region-status-item--bounds">
+                <div class="data-region-status-item-main">
+                  <dt class="data-region-status-label">{$t('admin.data.form.bounds')}</dt>
+                  <dd class="data-region-status-value break-words">{formatBounds(selectedRegion?.bounds)}</dd>
+                </div>
+                <div class="data-region-status-actions">
+                  {@render saveButton()}
+                  {#if $regionDraft.id}
+                    {#if syncIsActive}
+                      <UiButton
+                        type="button"
+                        variant="danger"
+                        size="xs"
+                        className="data-region-status-action-button"
+                        disabled={cancelRequested || regionSyncCancelBusy}
+                        onclick={() => controller.cancelRegionSync($regionDraft.id)}
+                      >
+                        {cancelRequested || regionSyncCancelBusy
+                          ? $t('admin.data.form.cancelling')
+                          : $t('admin.data.form.cancelSync')}
+                      </UiButton>
+                    {:else}
+                      <UiButton
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        className="data-region-status-action-button"
+                        disabled={regionSaving || regionDeleting || regionSyncBusy || !controller.canSyncRegionNow(selectedRegion)}
+                        onclick={() => controller.syncRegionNow($regionDraft.id)}
+                      >
+                        {$t('admin.data.form.syncNow')}
+                      </UiButton>
+                    {/if}
                     <UiButton
                       type="button"
                       variant="danger"
                       size="xs"
                       className="data-region-status-action-button"
-                      disabled={cancelRequested || regionSyncCancelBusy}
-                      onclick={() => controller.cancelRegionSync($regionDraft.id)}
+                      disabled={regionSaving || regionDeleting || regionSyncBusy || syncIsActive}
+                      onclick={() => controller.deleteDataRegion($regionDraft.id)}
                     >
-                      {cancelRequested || regionSyncCancelBusy
-                        ? $t('admin.data.form.cancelling')
-                        : $t('admin.data.form.cancelSync')}
-                    </UiButton>
-                  {:else}
-                    <UiButton
-                      type="button"
-                      variant="secondary"
-                      size="xs"
-                      className="data-region-status-action-button"
-                      disabled={regionSaving || regionDeleting || regionSyncBusy || !controller.canSyncRegionNow(selectedRegion)}
-                      onclick={() => controller.syncRegionNow($regionDraft.id)}
-                    >
-                      {$t('admin.data.form.syncNow')}
+                      {regionDeleting ? $t('admin.data.form.deleting') : $t('admin.data.form.deleteRegion')}
                     </UiButton>
                   {/if}
-                  <UiButton
-                    type="button"
-                    variant="danger"
-                    size="xs"
-                    className="data-region-status-action-button"
-                    disabled={regionSaving || regionDeleting || regionSyncBusy || syncIsActive}
-                    onclick={() => controller.deleteDataRegion($regionDraft.id)}
-                  >
-                    {regionDeleting ? $t('admin.data.form.deleting') : $t('admin.data.form.deleteRegion')}
-                  </UiButton>
-                {/if}
+                </div>
               </div>
+            </dl>
+
+            {#if visibleSyncError}
+              <p class="data-region-status-error mt-3 text-xs ui-text-danger break-words">{visibleSyncError}</p>
+            {/if}
+            {#if selectedRegion?.upstreamError}
+              <p class="data-region-status-error mt-2 text-xs ui-text-danger break-words">{selectedRegion.upstreamError}</p>
+            {/if}
+          </section>
+
+        {/if}
+
+        <div class={['data-region-editor-grid', { 'new-region': !$regionDraft.id }]}>
+          {#if $regionDraft.id || $regionDraft.extractId}
+            <div class="data-region-form-pane">
+              <AdminDataForm
+                {controller}
+                formId={REGION_FORM_ID}
+                regionDraft={regionDraft}
+              />
             </div>
-          </dl>
-
-          {#if visibleSyncError}
-            <p class="data-region-status-error mt-3 text-xs ui-text-danger break-words">{visibleSyncError}</p>
+          {:else}
+            <p class="ui-text-body">{$t('admin.data.form.mapHint')}</p>
           {/if}
-          {#if selectedRegion?.upstreamError}
-            <p class="data-region-status-error mt-2 text-xs ui-text-danger break-words">{selectedRegion.upstreamError}</p>
-          {/if}
-        </section>
 
-        <div class="data-region-editor-grid">
-          <div class="data-region-form-pane">
-            <AdminDataForm
+          {#if $regionDraft.id}
+            <AdminDataHistorySection
               {controller}
-              formId={REGION_FORM_ID}
-              regionDraft={regionDraft}
+              {selectedDataRegionId}
+              {regionRuns}
+              {regionRunsLoading}
+              {regionRunsStatus}
+              {regionRunsPage}
+              {regionRunsPageCount}
+              {regionRunsTotal}
+              showPagination={showRegionRunsPagination}
             />
-          </div>
-
-          <AdminDataHistorySection
-            {controller}
-            {selectedDataRegionId}
-            {regionRuns}
-            {regionRunsLoading}
-            {regionRunsStatus}
-            {regionRunsPage}
-            {regionRunsPageCount}
-            {regionRunsTotal}
-            showPagination={showRegionRunsPagination}
-          />
+          {:else}
+            <div class="flex flex-wrap justify-end gap-2">
+              {#if $regionDraft.extractId}
+                {@render saveButton()}
+              {:else}
+                <UiButton type="button" onclick={chooseOnMap}>{$t('admin.data.form.chooseOnMap')}</UiButton>
+              {/if}
+            </div>
+          {/if}
         </div>
       </div>
     </div>
@@ -659,9 +687,23 @@
     gap: 0.9rem;
     padding: 1rem;
     border: 1px solid var(--panel-border);
-    border-radius: 1.45rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
+  }
+
+  .data-region-modal:focus {
+    outline: none;
+  }
+
+  .data-region-modal:has(.new-region) {
+    max-width: 46rem;
+    height: auto;
+  }
+
+  .data-region-modal-body .new-region {
+    display: flex;
+    flex-direction: column;
   }
 
   .data-region-modal-header {
@@ -677,10 +719,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
-    padding: 0.8rem;
     overflow: auto;
-    border: 1px solid var(--panel-border);
-    border-radius: 1.15rem;
     background: var(--panel-solid);
   }
 

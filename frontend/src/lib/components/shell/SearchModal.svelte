@@ -1,7 +1,10 @@
 <script>
   import { browser } from '$app/env';
   import { onDestroy, onMount, tick } from 'svelte';
-  import { UiBadge, UiButton, UiInput, UiScrollArea } from '$lib/components/base';
+  import { UiButton, UiInput, UiScrollArea } from '$lib/components/base';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { fly } from 'svelte/transition';
   import CloseIcon from '$lib/components/icons/CloseIcon.svelte';
   import SearchIcon from '$lib/components/icons/SearchIcon.svelte';
   import {
@@ -45,6 +48,7 @@
 
   function onSearchSubmit(event) {
     event.preventDefault();
+    clearTimeout(debounceTimer);
     const text = String($searchState.query || '').trim();
     requestSearch({ query: text, append: false });
   }
@@ -172,17 +176,16 @@
 
     <div
       class="search-modal"
+      in:fly={{ x: isDesktopInteractive ? -12 : 0, y: isDesktopInteractive ? 0 : 10, duration: prefersReducedMotion.current ? 0 : 180 }}
       role="dialog"
       tabindex="-1"
       aria-modal={isDesktopInteractive ? 'false' : 'true'}
       aria-label={$t('search.modalAriaLabel')}
       onkeydown={onDialogKeydown}
     >
-      <div class="search-handle" aria-hidden="true"></div>
 
       <header class="search-head">
         <div class="search-head-copy">
-          <p class="ui-kicker">{$t('common.search')}</p>
           <h3>{$t('search.modalTitle')}</h3>
         </div>
         <UiButton
@@ -202,6 +205,8 @@
           <SearchIcon width="16" height="16" />
           <UiInput
             id="search-modal-input"
+            maxlength="120"
+            aria-label={$t('search.modalTitle')}
             bind:this={searchInputEl}
             type="search"
             placeholder={$t('search.inputPlaceholder')}
@@ -212,9 +217,9 @@
         </div>
       </form>
 
-      <div class="search-meta">
+      <div class="search-meta" role="status">
         <div class="search-meta-copy">
-          {#if searchStatusVisible}
+          {#if searchStatusVisible && displayedResults.length > 0 && !$searchState.loading}
             <p id="search-results-status" class="search-status">{$searchState.status}</p>
           {/if}
           {#if showVisibleMapStatus}
@@ -230,85 +235,47 @@
             </p>
           {/if}
         </div>
-        {#if $searchState.total > 0}
-          <span class="search-total">{$searchState.total}</span>
-        {/if}
       </div>
 
       <UiScrollArea
         id="search-results-list"
         className="min-h-0 [overscroll-behavior:contain]"
-        contentClassName="grid content-start gap-[0.65rem] pr-[0.2rem]"
+        contentClassName="grid content-start pr-1"
       >
         {#if $searchState.loading}
-          <div class="search-empty search-empty-loading">{$t('search.loading')}</div>
+          <div class="search-empty" role="status">{$t('search.loading')}</div>
         {:else if displayedResults.length === 0}
-          <div class="search-empty">{$t('search.notFound')}</div>
+          <div class="search-empty" role="status">
+            <SearchIcon width="24" height="24" />
+            <span>{$searchState.status || $t('search.minChars')}</span>
+          </div>
         {:else}
           {#each displayedResults as entry (entry.key)}
             <button type="button" class="search-item" onclick={() => selectResult(entry.item)}>
-              <div class="search-item-head">
-                <div>
-                  <div class="search-item-title">{entry.item.name || $t('search.untitled')}</div>
-                  <div class="search-item-key">{entry.item.osmType}/{entry.item.osmId}</div>
-                </div>
-                <UiBadge
-                  variant="accent"
-                  className="whitespace-nowrap rounded-full px-[0.72rem] py-[0.42rem] text-[0.76rem] font-bold [background:var(--accent-soft)] [color:var(--accent-ink)]"
-                >
-                  {$t('search.toBuilding')}
-                </UiBadge>
-              </div>
-
-              <div class="search-item-body">
-                {#if entry.item.address}
-                  <div class="search-item-line">
-                    <span class="search-item-label">{$t('search.address')}</span>
-                    <span>{entry.item.address}</span>
-                  </div>
-                {/if}
-
-                <div class="search-badges">
-                  {#if entry.visibleOnMap}
-                    <UiBadge
-                      variant="accent"
-                      className="inline-flex flex-wrap gap-[0.3rem] rounded-full border px-[0.62rem] py-[0.42rem] text-[0.76rem] leading-[1.25] [border-color:color-mix(in_srgb,var(--accent)_26%,var(--panel-border))] [background:var(--accent-soft)] [color:var(--accent-ink)]"
-                    >
-                      <strong class="[color:var(--fg-strong)]">{$t('search.visibleOnMap')}</strong>
-                    </UiBadge>
-                  {/if}
-
+              <span class="search-item-title">{entry.item.name || entry.item.address || $t('search.untitled')}</span>
+              {#if entry.item.address && entry.item.name}
+                <span class="search-address">{entry.item.address}</span>
+              {/if}
+              {#if entry.item.style || entry.item.architect || entry.item.designRef}
+                <span class="search-facts">
                   {#if entry.item.style}
-                    <UiBadge
-                      variant="default"
-                      className="inline-flex flex-wrap gap-[0.3rem] rounded-full border px-[0.62rem] py-[0.42rem] text-[0.76rem] leading-[1.25] [border-color:var(--panel-border)] [background:var(--panel-solid)] [color:var(--muted-strong)]"
-                    >
-                      <strong class="[color:var(--fg-strong)]">{$t('search.style')}</strong>
-                      {toHumanArchitectureStyle(entry.item.style, $locale) || entry.item.style}
-                    </UiBadge>
+                    <span><span class="sr-only">{$t('search.style')} </span>{toHumanArchitectureStyle(entry.item.style, $locale) || entry.item.style}</span>
                   {/if}
-
                   {#if entry.item.architect}
-                    <UiBadge
-                      variant="default"
-                      className="inline-flex flex-wrap gap-[0.3rem] rounded-full border px-[0.62rem] py-[0.42rem] text-[0.76rem] leading-[1.25] [border-color:var(--panel-border)] [background:var(--panel-solid)] [color:var(--muted-strong)]"
-                    >
-                      <strong class="[color:var(--fg-strong)]">{$t('search.architect')}</strong>
-                      {entry.item.architect}
-                    </UiBadge>
+                    <span><span class="sr-only">{$t('search.architect')} </span>{entry.item.architect}</span>
                   {/if}
-
                   {#if entry.item.designRef}
-                    <UiBadge
-                      variant="default"
-                      className="inline-flex flex-wrap gap-[0.3rem] rounded-full border px-[0.62rem] py-[0.42rem] text-[0.76rem] leading-[1.25] [border-color:var(--panel-border)] [background:var(--panel-solid)] [color:var(--muted-strong)]"
-                    >
-                      <strong class="[color:var(--fg-strong)]">{$t('buildingModal.designRef')}</strong>
-                      {entry.item.designRef}
-                    </UiBadge>
+                    <span>{$t('buildingModal.designRef')} {entry.item.designRef}</span>
                   {/if}
-                </div>
-              </div>
+                </span>
+              {/if}
+              <span class="search-item-meta">
+                {#if entry.visibleOnMap}
+                  <span class="search-location"><MapPin size={14} aria-hidden="true" />{$t('search.visibleOnMap')}</span>
+                {/if}
+                <span>{entry.item.osmType}/{entry.item.osmId}</span>
+                <span class="sr-only">{$t('search.toBuilding')}</span>
+              </span>
             </button>
           {/each}
         {/if}
@@ -332,7 +299,7 @@
 
 <style>
   .search-backdrop {
-    --search-modal-top-gap: calc(var(--desktop-nav-clearance) + 0.55rem);
+    --search-modal-top-gap: calc(var(--nav-clearance) + 0.55rem);
     --search-modal-side-gap: 0.75rem;
     --search-modal-bottom-gap: calc(0.75rem + env(safe-area-inset-bottom, 0px));
     position: fixed;
@@ -367,14 +334,10 @@
     gap: 0.8rem;
     padding: 0.95rem 1rem 1rem;
     border: 1px solid var(--panel-border);
-    border-radius: 1.35rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
     overscroll-behavior: contain;
-  }
-
-  .search-handle {
-    display: none;
   }
 
   .search-head {
@@ -391,7 +354,8 @@
 
   .search-head h3 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.2rem;
+    font-weight: 700;
     color: var(--fg-strong);
   }
 
@@ -402,146 +366,92 @@
   .search-field-shell {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    padding: 0 0.3rem 0 0.9rem;
+    gap: 0.6rem;
+    padding-inline: 0.8rem;
+    border-radius: var(--control-radius);
     border: 1px solid var(--panel-border);
-    border-radius: 999px;
-    background: var(--panel-solid);
+    background: var(--ui-surface-soft);
     color: var(--muted);
   }
 
-  .search-meta {
+  .search-field-shell:focus-within {
+    border-color: hsl(var(--ring));
+    background: var(--panel-solid);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .search-meta-copy, .search-item-meta, .search-facts, .search-location {
     display: flex;
     align-items: center;
+    gap: 0.35rem 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .search-meta-copy, .search-item-meta {
     justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 1.5rem;
-  }
-
-  .search-meta-copy {
-    min-width: 0;
-    display: grid;
-    gap: 0.18rem;
-  }
-
-  .search-status {
-    margin: 0;
     color: var(--muted);
-    font-size: 0.84rem;
+    font-size: 0.825rem;
+    font-variant-numeric: tabular-nums;
   }
 
-  .search-viewport-status {
-    margin: 0;
+  .search-viewport-status, .search-location {
     color: var(--accent-ink);
-    font-size: 0.76rem;
     font-weight: 600;
   }
 
-  .search-viewport-status[data-loading='true'] {
-    color: var(--muted);
-  }
-
-  .search-viewport-status-note {
-    color: var(--muted);
-    font-weight: 500;
-  }
-
-  .search-total {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.9rem;
-    padding: 0.25rem 0.55rem;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent-ink);
-    font-size: 0.76rem;
-    font-weight: 700;
-  }
-
   .search-item {
-    width: 100%;
-    text-align: left;
     display: grid;
-    gap: 0.8rem;
-    padding: 0.85rem 0.95rem;
-    border: 1px solid var(--panel-border);
-    border-radius: 1.1rem;
-    background: var(--panel-solid);
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
-    cursor: pointer;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    gap: 0.35rem;
+    width: 100%;
+    padding: 1rem 0.65rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border-top: 1px solid var(--panel-border);
+    transition: background-color 140ms ease;
   }
 
-  .search-item:hover,
-  .search-item:focus-visible {
-    transform: translateY(-1px);
-    border-color: color-mix(in srgb, var(--accent) 30%, var(--panel-border));
-    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.1);
-    outline: none;
-  }
-
-  .search-item-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
+  .search-item:hover, .search-item:focus-visible {
+    background: var(--ui-surface-soft);
+    outline-offset: -2px;
   }
 
   .search-item-title {
-    font-weight: 800;
-    font-size: 0.98rem;
     color: var(--fg-strong);
-  }
-
-  .search-item-key {
-    margin-top: 0.18rem;
-    color: var(--muted);
-    font-size: 0.73rem;
-  }
-
-  .search-item-body {
-    display: grid;
-    gap: 0.55rem;
-  }
-
-  .search-item-line {
-    display: grid;
-    gap: 0.18rem;
-    color: var(--muted-strong);
-    font-size: 0.82rem;
+    font-size: 1rem;
+    font-weight: 650;
     line-height: 1.35;
   }
 
-  .search-item-label {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+  .search-address, .search-facts {
+    font-size: 0.9rem;
+    color: var(--muted-strong);
+  }
+
+  .search-facts {
     color: var(--muted);
   }
 
-  .search-badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
+  .search-facts > span + span::before {
+    content: '·';
+    margin-right: 0.6rem;
+  }
+
+  .search-item-meta {
+    margin-top: 0.25rem;
   }
 
   .search-empty {
-    padding: 1rem;
-    border-radius: 1rem;
-    border: 1px dashed var(--panel-border-strong);
-    background: var(--panel-solid);
+    display: grid;
+    justify-items: center;
+    padding: 2rem 1rem;
+    gap: 0.85rem;
     color: var(--muted);
-    font-size: 0.88rem;
-  }
-
-  .search-empty-loading {
-    border-style: solid;
+    text-align: center;
   }
 
   @media (min-width: 768px) {
     .search-backdrop {
-      --search-modal-top-gap: calc(var(--desktop-nav-clearance) + var(--desktop-surface-gap));
+      --search-modal-top-gap: calc(var(--nav-clearance) + var(--desktop-surface-gap));
       --search-modal-side-gap: 0.85rem;
       --search-modal-bottom-gap: 0.85rem;
       background: transparent;
@@ -558,10 +468,4 @@
     }
   }
 
-  @media (max-width: 520px) {
-    .search-item-head {
-      flex-direction: column;
-    }
-
-  }
 </style>

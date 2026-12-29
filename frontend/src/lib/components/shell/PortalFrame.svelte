@@ -1,6 +1,4 @@
 <script>
-  import { UiCard } from '$lib/components/base';
-
   let {
     eyebrow = '',
     title = '',
@@ -16,8 +14,8 @@
   let shellClassName = $derived(['portal-shell', shellClass].filter(Boolean).join(' '));
 </script>
 
-<main class={rootClassName}>
-  <UiCard className={shellClassName}>
+<div class={rootClassName}>
+  <section class={shellClassName}>
     <header class="portal-hero">
       <div class="portal-hero-main">
         {#if eyebrow}
@@ -45,5 +43,5 @@
     <div class="portal-body">
       {@render children?.()}
     </div>
-  </UiCard>
-</main>
+  </section>
+</div>

@@ -11,18 +11,18 @@
   } = $props();
 </script>
 
-<section class="style-defaults-card rounded-2xl p-4 min-w-0">
+<section class="min-w-0 border-t ui-border pt-4">
   <div class="space-y-1">
     <h4 class="text-base font-bold ui-text-strong">{$t('admin.styles.defaults.title')}</h4>
     <p class="text-sm ui-text-muted">{$t('admin.styles.defaults.description')}</p>
   </div>
 
-  <div class="mt-4 space-y-3 lg:hidden">
+  <div class="mt-2 lg:hidden">
     {#each defaultRules as item (`style-mobile-${item.value}`)}
       {const styleOverrides = $derived(overridesByStyleKey[item.value] || [])}
       {const previewOverrides = $derived(styleOverrides.slice(0, 3))}
       {const hiddenOverrideCount = $derived(styleOverrides.length > 3 ? (styleOverrides.length - 3) : 0)}
-      <article class="style-style-card rounded-2xl p-4">
+      <article class="border-t ui-border py-3 last:pb-0">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
             <h5 class="font-semibold ui-text-strong">{item.label}</h5>
@@ -81,7 +81,7 @@
     {/each}
   </div>
 
-  <div class="mt-4 hidden overflow-x-auto rounded-xl border ui-border ui-surface-base lg:block">
+  <div class="mt-4 hidden overflow-x-auto lg:block">
     <div class="min-w-[74rem]">
       <UiTable framed={false}>
         <UiTableHeader>
@@ -160,13 +160,6 @@
 </section>
 
 <style>
-  .style-defaults-card,
-  .style-style-card {
-    border: 1px solid var(--panel-border);
-    background: var(--panel-solid);
-    box-shadow: var(--shadow-soft);
-  }
-
   .style-preview-pill {
     border: 1px solid var(--panel-border);
     border-radius: 0.95rem;

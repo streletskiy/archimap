@@ -336,7 +336,7 @@
 <section class="mt-3 space-y-4 rounded-2xl border ui-border ui-surface-base p-4 min-w-0">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div class="space-y-1">
-      <h3 class="text-base font-bold ui-text-strong">{$t('admin.styles.title')}</h3>
+      <h3 class="sr-only text-base font-bold ui-text-strong md:not-sr-only">{$t('admin.styles.title')}</h3>
       <p class="text-sm ui-text-muted">{$t('admin.styles.subtitle')}</p>
     </div>
     <div class="flex flex-wrap gap-2">

@@ -1,4 +1,6 @@
 <script>
+  import HistoryIcon from '@lucide/svelte/icons/history';
+  import UserRoundIcon from '@lucide/svelte/icons/user-round';
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import { goto } from '$app/navigation';
@@ -12,14 +14,12 @@
     resolveAccountTabFromUrl
   } from '$lib/client/section-routes';
   import {
-    UiBadge,
     UiButton,
     UiDateRangePicker,
     UiInput,
     UiLabel,
     UiScrollArea,
     UiSelect,
-    UiSwitch,
     UiTable,
     UiTableBody,
     UiTableCell,
@@ -39,7 +39,7 @@
   import { buildRegionLayerId, buildRegionSourceId } from '$lib/services/region-pmtiles';
   import { locale, t, translateNow } from '$lib/i18n/index';
   import { getEditsDateRangeParams } from '$lib/utils/edit-date-range';
-  import { formatUiDate, getChangeCounters, getDisplayEditStatusMeta, getEditAddress, getEditKey, getSyncBadgeMeta, isOverpassBackedEdit, parseEditKey } from '$lib/utils/edit-ui';
+  import { getEditFieldLabel, formatUiDate, getChangeCounters, getDisplayEditStatusMeta, getEditAddress, getEditKey, getSyncBadgeMeta, isOverpassBackedEdit, parseEditKey } from '$lib/utils/edit-ui';
   import { getGeometryCenter } from '$lib/utils/map-geometry';
 
   const page = createPageStore();
@@ -662,35 +662,38 @@
   });
 </script>
 
-{#if !$session.authenticated}
-  <PortalFrame title={$t('account.title')} description={$t('account.subtitle')}>
+{#if $session.loading}
+  <PortalFrame title={$t('account.title')}>
+    <p role="status" class="py-4 ui-text-muted">{$t('common.loading')}</p>
+  </PortalFrame>
+{:else if !$session.authenticated}
+  <PortalFrame title={$t('account.title')}>
     <div class="portal-notice">
       <h2 class="text-xl font-extrabold ui-text-strong">{$t('account.authRequiredTitle')}</h2>
       <p class="mt-2 text-sm ui-text-muted">{$t('account.authRequiredText')}</p>
     </div>
   </PortalFrame>
 {:else}
-  <PortalFrame title={$t('account.title')} description={$t('account.subtitle')}>
+  <PortalFrame title={$t('account.title')}>
     {#snippet meta()}
 
-        <UiBadge variant="default"><strong>{$t('account.profile.email')}</strong>{email || '-'}</UiBadge>
-        <UiBadge variant="accent"><strong>{$t('account.tabs.edits')}</strong>{editsTotal}</UiBadge>
+        <span>{email}</span>
 
       {/snippet}
 
     <UiTabsNav
       bind:value={tabNavValue}
       items={[
-        { value: 'settings', label: $t('account.tabs.settings') },
-        { value: 'edits', label: $t('account.tabs.edits') }
+        { value: 'settings', icon: UserRoundIcon, label: $t('account.tabs.settings') },
+        { value: 'edits', icon: HistoryIcon, label: $t('account.tabs.edits') }
       ]}
       onchange={handleTabNavChange}
     />
     {#if activeTab === 'settings'}
-      <div class="mt-4 grid gap-4 xl:grid-cols-3">
-          <section class="rounded-2xl border ui-border ui-surface-muted p-4">
+      <div class="mt-5 grid items-start gap-5 lg:grid-cols-2">
+          <section class="rounded-xl border ui-border ui-surface-base p-5 sm:p-6">
             <h3 class="text-base font-bold ui-text-strong">{$t('account.profile.title')}</h3>
-            <form class="mt-4 grid gap-4" onsubmit={saveProfile}>
+            <form class="mt-4 grid gap-4 [&>.ui-button]:justify-self-start" onsubmit={saveProfile}>
               <div class="grid gap-1.5">
                 <UiLabel for="account-first-name">{$t('account.profile.firstName')}</UiLabel>
                 <UiInput id="account-first-name" bind:value={firstName} />
@@ -709,9 +712,9 @@
               <p class="mt-3 text-sm ui-text-muted">{profileStatus}</p>
             {/if}
           </section>
-          <section class="rounded-2xl border ui-border ui-surface-muted p-4">
+          <section class="rounded-xl border ui-border ui-surface-base p-5 sm:p-6">
             <h3 class="text-base font-bold ui-text-strong">{$t('account.security.title')}</h3>
-            <form class="mt-4 grid gap-4" onsubmit={changePassword}>
+            <form class="mt-4 grid gap-4 [&>.ui-button]:justify-self-start" onsubmit={changePassword}>
               <div class="grid gap-1.5">
                 <UiLabel for="account-current-password">{$t('account.security.currentPassword')}</UiLabel>
                 <UiInput
@@ -748,33 +751,11 @@
               <p class="mt-3 text-sm ui-text-muted">{passwordStatus}</p>
             {/if}
           </section>
-          <section class="rounded-2xl border ui-border ui-surface-muted p-4">
+          <section class="rounded-xl border ui-border ui-surface-base p-5 sm:p-6">
             <h3 class="text-base font-bold ui-text-strong">{$t('account.notifications.title')}</h3>
-            <div class="mt-4 space-y-4">
-              <div class="flex items-start justify-between gap-3 rounded-2xl border ui-border ui-surface-base p-4">
-                <div>
-                  <p class="text-sm font-semibold ui-text-strong">{$t('account.notifications.commentsTitle')}</p>
-                  <p class="mt-1 text-sm ui-text-subtle">{$t('account.notifications.commentsText')}</p>
-                </div>
-                <UiSwitch checked={false} disabled aria-label={$t('account.notifications.commentsTitle')} />
-              </div>
-              <div class="flex items-start justify-between gap-3 rounded-2xl border ui-border ui-surface-base p-4">
-                <div>
-                  <p class="text-sm font-semibold ui-text-strong">{$t('account.notifications.moderationTitle')}</p>
-                  <p class="mt-1 text-sm ui-text-subtle">{$t('account.notifications.moderationText')}</p>
-                </div>
-                <UiSwitch checked={false} disabled aria-label={$t('account.notifications.moderationTitle')} />
-              </div>
-              <div class="flex items-start justify-between gap-3 rounded-2xl border ui-border ui-surface-base p-4">
-                <div>
-                  <p class="text-sm font-semibold ui-text-strong">{$t('account.notifications.weeklyTitle')}</p>
-                  <p class="mt-1 text-sm ui-text-subtle">{$t('account.notifications.weeklyText')}</p>
-                </div>
-                <UiSwitch checked={false} disabled aria-label={$t('account.notifications.weeklyTitle')} />
-              </div>
-            </div>
-          </section>
-          <section class="rounded-2xl border ui-border ui-surface-muted p-4">
+          <p class="mt-2 text-sm ui-text-muted">{$t('account.notifications.unavailable')}</p>
+        </section>
+          <section class="rounded-xl border ui-border ui-surface-base p-5 sm:p-6">
             <h3 class="text-base font-bold ui-text-strong">{$t('account.legal.title')}</h3>
             <p class="mt-1 text-sm ui-text-muted">{$t('account.legal.text')}</p>
             <div class="mt-4 space-y-2">
@@ -810,18 +791,18 @@
             <UiButton
               type="button"
               variant="secondary"
-              className="w-full min-h-11 rounded-[1rem] px-4 py-3 text-sm sm:w-auto"
+              className="w-full min-h-11 sm:w-auto"
               onclick={() => loadEdits(editsPage)}
             >
               {$t('common.refresh')}
             </UiButton>
           </div>
           <p class="text-sm ui-text-muted">{editsStatus}</p>
-          <div class="h-[36vh] min-h-[260px] flex-shrink-0 overflow-hidden rounded-xl border ui-border" bind:this={mapEl}></div>
+          <div class="edits-map shrink-0 overflow-hidden rounded-xl border ui-border" bind:this={mapEl}></div>
           <UiScrollArea className="ui-scroll-surface flex-1 min-h-0 rounded-xl">
             <UiTable
               framed={false}
-              className="ui-table--mobile-wide [--ui-table-mobile-min-width:52rem] [--ui-table-mobile-identity-width:20rem]"
+              className="ui-table--edits"
             >
             <UiTableHeader>
               <UiTableRow className="hover:[&>th]:bg-transparent">
@@ -976,7 +957,7 @@
                       {#each selectedEditGroupItems as groupEdit (`group-edit-${groupEdit.id || groupEdit.editId}`)}
                         {const groupStatusMeta = $derived(getDisplayEditStatusMeta(groupEdit, translateNow, 'account.edits'))}
                         {const groupCounters = $derived(getChangeCounters(groupEdit.changes))}
-                        <div class="rounded-lg border ui-border ui-surface-base p-2">
+                        <div class="border-t ui-border pt-2">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <p class="text-sm font-semibold ui-text-strong">#{groupEdit.editId || groupEdit.id}</p>
@@ -999,10 +980,10 @@
                             {:else}
                               {#each groupEdit.changes as ch (`${groupEdit.id || groupEdit.editId}-${ch.field}`)}
                                 <div class="rounded-md border ui-border ui-surface-muted p-2">
-                                  <p class="text-sm font-semibold ui-text-strong">{ch.label || ch.field}</p>
+                                  <p class="text-sm font-semibold ui-text-strong">{getEditFieldLabel(ch, $t)}</p>
                                   <p class="edit-detail-break text-xs ui-text-muted">
                                     <span class="line-through">{String(ch.osmValue ?? $t('account.edits.emptyValue'))}</span>
-                                    -> <strong>{String(ch.localValue ?? $t('account.edits.emptyValue'))}</strong>
+                                    → <strong>{String(ch.localValue ?? $t('account.edits.emptyValue'))}</strong>
                                   </p>
                                 </div>
                               {/each}
@@ -1039,11 +1020,11 @@
                       <p class="text-sm ui-text-subtle">{$t('account.edits.noChanges')}</p>
                     {:else}
                       {#each selectedEdit.changes as ch (`${ch.field}`)}
-                        <div class="rounded-lg border ui-border ui-surface-muted p-2">
-                          <p class="text-sm font-semibold ui-text-strong">{ch.label || ch.field}</p>
+                        <div class="border-t ui-border pt-3">
+                          <p class="text-sm font-semibold ui-text-strong">{getEditFieldLabel(ch, $t)}</p>
                           <p class="edit-detail-break text-xs ui-text-muted">
                             <span class="line-through">{String(ch.osmValue ?? $t('account.edits.emptyValue'))}</span>
-                            -> <strong>{String(ch.localValue ?? $t('account.edits.emptyValue'))}</strong>
+                            → <strong>{String(ch.localValue ?? $t('account.edits.emptyValue'))}</strong>
                           </p>
                         </div>
                       {/each}

@@ -27,26 +27,20 @@
   let candidateAddress = $derived(getCandidateAddress(detailCandidate || selectedCandidate));
   const currentTags = $derived(selectedCandidateDetail?.liveElement?.tags || selectedCandidateDetail?.currentContourTags || {});
   const desiredTags = $derived(selectedCandidateDetail?.desiredTags || selectedCandidateDetail?.localState || {});
-  let computedDiff = $derived((() => {
-    if (!selectedCandidateDetail) return [];
-    const keys = new Set([...Object.keys(currentTags || {}), ...Object.keys(desiredTags || {})]);
-    const diff = [];
-    for (const key of [...keys].sort()) {
-      const cur = String(currentTags[key] ?? '');
-      const des = String(desiredTags[key] ?? '');
-      if (cur === '' && des !== '') {
-        diff.push({ type: 'added', key, val: des });
-      } else if (cur !== '' && des === '') {
-        diff.push({ type: 'removed', key, val: cur });
-      } else if (cur !== des) {
-        diff.push({ type: 'removed', key, val: cur });
-        diff.push({ type: 'added', key, val: des });
-      } else {
-        diff.push({ type: 'unchanged', key, val: cur });
-      }
-    }
-    return diff;
-  })());
+  const diff = $derived.by(() => {
+    const keys = new Set([...Object.keys(currentTags), ...Object.keys(desiredTags)]);
+    return [...keys].sort().map((key) => {
+      const before = String(currentTags[key] ?? '');
+      const after = String(desiredTags[key] ?? '');
+      return { key, before, after, changed: before !== after };
+    }).sort((a, b) => Number(b.changed) - Number(a.changed));
+  });
+  const metadata = $derived([
+    [$t('admin.osm.detail.sourceUpdatedAt'), selectedCandidateDetail?.sourceOsmUpdatedAt && formatUiDate(selectedCandidateDetail.sourceOsmUpdatedAt)],
+    [$t('admin.osm.detail.syncSucceededAt'), selectedCandidateDetail?.syncSucceededAt && formatUiDate(selectedCandidateDetail.syncSucceededAt)],
+    [$t('admin.osm.detail.syncChangesetId'), selectedCandidateDetail?.syncChangesetId],
+    [$t('admin.osm.detail.syncError'), selectedCandidateDetail?.syncErrorText]
+  ].filter(([, value]) => value));
 
   function isArchivedCandidate(candidate) {
     const normalized = String(candidate?.syncStatus || 'unsynced').trim().toLowerCase();
@@ -106,98 +100,84 @@
       tabindex="-1"
       onkeydown={onModalKeydown}
     >
-      <div class="osm-detail-modal-header">
-        <div class="min-w-0 space-y-1">
-          <p class="text-[11px] font-semibold uppercase tracking-wide ui-text-muted">{$t('admin.osm.detail.title')}</p>
-          <EditsIdentityCell
-            idLabel={$t('admin.edits.id')}
-            osmType={selectedCandidate?.osmType}
-            osmId={selectedCandidate?.osmId}
-            address={candidateAddress}
-          />
-        </div>
-        <div class="flex shrink-0 items-start gap-2">
-          <span class={`badge-pill rounded-full px-2.5 py-1 text-xs font-semibold ${syncMeta.cls}`}>
-            {syncMeta.text}
-          </span>
-          <UiButton
-            type="button"
-            variant="secondary"
-            size="close"
-            className="shrink-0"
-            aria-label={$t('common.close')}
-            onclick={closeModal}
-          >
-            <CloseIcon class="ui-close-icon" />
-          </UiButton>
-        </div>
-      </div>
+      <header class="osm-detail-modal-header">
+        <EditsIdentityCell
+          idLabel={$t('admin.edits.id')}
+          osmType={selectedCandidate?.osmType}
+          osmId={selectedCandidate?.osmId}
+          address={candidateAddress}
+        />
+        <span class={`status badge-pill rounded-full px-2.5 py-1 text-xs font-semibold ${syncMeta.cls}`}>
+          {syncMeta.text}
+        </span>
+        <UiButton
+          type="button"
+          variant="secondary"
+          size="close"
+          className="self-start"
+          aria-label={$t('common.close')}
+          onclick={closeModal}
+        >
+          <CloseIcon class="ui-close-icon" />
+        </UiButton>
+      </header>
 
-      <div class="osm-detail-modal-body">
-        <UiScrollArea className="ui-scroll-surface h-full">
-          <div class="osm-detail-modal-body-content">
-            {#if detailBusy}
-              <p class="text-sm ui-text-subtle">{$t('admin.loading')}</p>
-            {:else}
-              {#if selectedCandidateDetail?.preflightError}
-                <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{selectedCandidateDetail.preflightError}</p>
-              {/if}
-              {#if selectedCandidateDetail?.conflict}
-                <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{selectedCandidateDetail.conflict.message}</p>
-              {/if}
-              {#if isArchivedCandidate(detailCandidate)}
-                <div class="rounded-xl border ui-border ui-surface-soft p-3 text-sm ui-text-body">
-                  <p class="font-semibold ui-text-strong">{$t('admin.osm.archive.readOnly')}</p>
-                  <p class="mt-1 text-xs ui-text-muted">{$t('admin.osm.archive.readOnlyHelp')}</p>
-                </div>
-              {/if}
+      <UiScrollArea className="min-h-0" contentClassName="grid min-w-0 gap-3 pr-2">
+        {#if detailBusy}
+          <p class="text-sm ui-text-subtle" role="status">{$t('admin.loading')}</p>
+        {:else}
+          {#if selectedCandidateDetail?.preflightError}
+            <p class="text-sm ui-text-warning" role="alert">{selectedCandidateDetail.preflightError}</p>
+          {/if}
+          {#if selectedCandidateDetail?.conflict}
+            <p class="text-sm ui-text-warning" role="alert">{selectedCandidateDetail.conflict.message}</p>
+          {/if}
+          {#if isArchivedCandidate(detailCandidate)}
+            <p class="text-sm ui-text-body">
+              <strong>{$t('admin.osm.archive.readOnly')}</strong> {$t('admin.osm.archive.readOnlyHelp')}
+            </p>
+          {/if}
 
-              <article class="rounded-xl border ui-border ui-surface-base overflow-hidden">
-                <div class="px-3 py-2 border-b ui-border ui-surface-soft">
-                  <p class="text-xs font-semibold uppercase tracking-wide ui-text-muted">{$t('admin.osm.detail.diff') || 'Детали синхронизации (Diff)'}</p>
-                </div>
-                <div class="font-mono text-xs leading-6 overflow-x-auto">
-                  {#if computedDiff.length === 0}
-                    <div class="p-3 text-center ui-text-muted italic">{$t('admin.osm.detail.noChanges') || 'Без изменений'}</div>
-                  {:else}
-                    {#each computedDiff as line}
-                      <div class={`flex items-start px-3 py-1 group border-b last:border-0 ui-border/50
-                        ${line.type === 'added' ? 'bg-emerald-100/60 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-100' : ''}
-                        ${line.type === 'removed' ? 'bg-rose-100/60 dark:bg-rose-900/40 text-rose-900 dark:text-rose-100' : ''}
-                        ${line.type === 'unchanged' ? 'ui-text-body opacity-80' : ''}`.trim()}>
-                        <span class="w-6 shrink-0 select-none opacity-50 font-bold overflow-hidden mt-[1px]">
-                          {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
-                        </span>
-                        <span class="w-[30%] shrink-0 truncate select-all font-semibold break-all whitespace-normal pr-2 pt-[1px]">{line.key}</span>
-                        <span class="mr-2 opacity-50 shrink-0 mt-[1px]">=</span>
-                        <span class="break-all select-all whitespace-pre-wrap pt-[1px]">{line.val}</span>
-                      </div>
-                    {/each}
-                  {/if}
-                </div>
-              </article>
-
-              <div class="rounded-xl border ui-border ui-surface-base p-3 text-sm ui-text-body">
-                <p><strong>{$t('admin.osm.detail.sourceUpdatedAt')}:</strong> {formatUiDate(selectedCandidateDetail?.sourceOsmUpdatedAt) || '---'}</p>
-                <p><strong>{$t('admin.osm.detail.syncSucceededAt')}:</strong> {formatUiDate(selectedCandidateDetail?.syncSucceededAt) || '---'}</p>
-                <p><strong>{$t('admin.osm.detail.syncChangesetId')}:</strong> {selectedCandidateDetail?.syncChangesetId || '---'}</p>
-                <p><strong>{$t('admin.osm.detail.syncError')}:</strong> {selectedCandidateDetail?.syncErrorText || '---'}</p>
+          <section>
+            <h3 class="mb-2 text-sm font-semibold ui-text-strong">{$t('admin.osm.detail.diff')}</h3>
+            {#each diff as line (line.key)}
+              <div class={['tag-row', { changed: line.changed }]}>
+                <span class="font-semibold select-all">{line.key}</span>
+                {#if line.changed}
+                  {#if line.before}<del>− {line.before}</del>{/if}
+                  {#if line.after}<ins>+ {line.after}</ins>{/if}
+                {:else}
+                  <span>{line.after}</span>
+                {/if}
               </div>
+            {:else}
+              <p class="text-sm ui-text-muted">{$t('admin.osm.detail.noChanges')}</p>
+            {/each}
+          </section>
 
-              {#if isMasterAdmin && !isArchivedCandidate(detailCandidate)}
-                <div class="flex flex-wrap gap-2">
-                  <UiButton type="button" onclick={() => onSync(selectedCandidate)}>
-                    {$t('admin.osm.list.syncNow')}
-                  </UiButton>
-                  <UiButton type="button" variant="secondary" onclick={onRefresh}>
-                    {$t('common.refresh')}
-                  </UiButton>
+          {#if metadata.length}
+            <dl class="text-sm">
+              {#each metadata as [label, value]}
+                <div class="detail-item">
+                  <dt class="ui-text-muted">{label}</dt>
+                  <dd class="ui-text-strong">{value}</dd>
                 </div>
-              {/if}
-            {/if}
-          </div>
-        </UiScrollArea>
-      </div>
+              {/each}
+            </dl>
+          {/if}
+        {/if}
+      </UiScrollArea>
+
+      {#if !detailBusy && isMasterAdmin && !isArchivedCandidate(detailCandidate)}
+        <footer class="flex flex-wrap gap-2 border-t ui-border pt-3">
+          <UiButton type="button" onclick={() => onSync(selectedCandidate)}>
+            {$t('admin.osm.list.syncNow')}
+          </UiButton>
+          <UiButton type="button" variant="secondary" onclick={onRefresh}>
+            {$t('common.refresh')}
+          </UiButton>
+        </footer>
+      {/if}
     </div>
   </div>
 {/if}
@@ -228,9 +208,7 @@
   .osm-detail-modal {
     position: relative;
     z-index: 1;
-    width: min(74rem, calc(100vw - (var(--osm-detail-modal-gap) * 2)));
-    height: min(56rem, calc(100vh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap)));
-    height: min(56rem, calc(100dvh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap)));
+    width: min(56rem, calc(100vw - (var(--osm-detail-modal-gap) * 2)));
     max-height: calc(100vh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap));
     max-height: calc(100dvh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap));
     min-height: 0;
@@ -240,57 +218,67 @@
     gap: 0.9rem;
     padding: 1rem;
     border: 1px solid var(--panel-border);
-    border-radius: 1.45rem;
+    border-radius: var(--radius-lg);
     background: var(--panel-solid);
     box-shadow: var(--shadow-panel);
   }
 
+  .osm-detail-modal:focus {
+    outline: none;
+  }
+
   .osm-detail-modal-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
-    min-width: 0;
-  }
-
-  .osm-detail-modal-body {
-    min-height: 0;
-    border: 1px solid var(--panel-border);
-    border-radius: 1.15rem;
-    background: var(--panel-solid);
-    overflow: hidden;
-  }
-
-  .osm-detail-modal-body :global([data-slot='scroll-area']),
-  .osm-detail-modal-body :global([data-slot='scroll-area-viewport']) {
-    min-width: 0;
-  }
-
-  .osm-detail-modal-body-content {
     display: grid;
-    gap: 0.9rem;
-    min-width: 0;
-    padding: 0.8rem;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.6rem;
+    overflow-wrap: anywhere;
   }
+
+  .tag-row,
+  .detail-item {
+    display: grid;
+    grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+    gap: 0.25rem 0.75rem;
+    padding-block: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .tag-row {
+    border-top: 1px solid var(--panel-border);
+    font: 0.8125rem/1.5 ui-monospace, monospace;
+    color: var(--muted);
+    white-space: pre-wrap;
+  }
+
+  .tag-row.changed { color: var(--fg-strong); }
+
+  .tag-row del,
+  .tag-row ins {
+    grid-column: 2;
+    justify-self: start;
+    padding-inline: 0.3rem;
+    text-decoration: none;
+    border-radius: 0.25rem;
+  }
+
+  .tag-row del { background: #ffe4e6; color: #9f1239; }
+  .tag-row ins { background: #dcfce7; color: #166534; }
+  :global(html[data-theme='dark']) .tag-row del { background: #4a1524; color: #fecdd3; }
+  :global(html[data-theme='dark']) .tag-row ins { background: #0b3b2e; color: #a7f3d0; }
 
   @media (max-width: 767px) {
-    .osm-detail-modal-backdrop {
-      --osm-detail-modal-gap: 0.65rem;
-    }
+    .osm-detail-modal-backdrop { --osm-detail-modal-gap: 0.65rem; }
 
     .osm-detail-modal {
+      padding: 0.9rem;
       width: 100%;
-      height: calc(100vh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap));
-      height: calc(100dvh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap));
-      max-height: calc(100vh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap));
-      max-height: calc(100dvh - var(--osm-detail-modal-top-gap) - var(--osm-detail-modal-bottom-gap));
-      padding: 0.75rem;
-      border-radius: 1.2rem;
     }
 
-    .osm-detail-modal-body-content {
-      gap: 0.75rem;
-      padding: 0.65rem;
-    }
+    .osm-detail-modal-header { grid-template-columns: minmax(0, 1fr) auto; }
+    .status { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
+
+    .tag-row, .detail-item { grid-template-columns: minmax(0, 1fr); }
+    .tag-row del, .tag-row ins { grid-column: 1; }
   }
 </style>

@@ -109,7 +109,7 @@
   {/if}
 
   <div class="preset-layout">
-    <aside class="preset-list-panel rounded-xl border ui-border ui-surface-base p-3">
+    <aside class="min-w-0">
       <h4 class="text-sm font-semibold ui-text-strong mb-2">{$t('admin.data.filterPresets.listTitle')}</h4>
       {#if $filterPresetLoading && $filterPresetItems.length === 0}
         <p class="text-sm ui-text-muted">{$t('admin.data.filterPresets.loading')}</p>
@@ -135,7 +135,7 @@
       {/if}
     </aside>
 
-    <div class="preset-editor-panel rounded-xl border ui-border ui-surface-base p-3">
+    <div class="preset-editor-panel min-w-0">
       <div class="grid gap-2 sm:grid-cols-2">
         <div class="grid gap-2 sm:col-span-2">
           <span class="ui-text-subtle text-sm">{$t('admin.data.filterPresets.fields.nameI18nTitle')}</span>
@@ -195,15 +195,15 @@
         />
       </div>
 
-      <div class="mt-3 grid gap-2">
-        <h4 class="text-sm font-semibold ui-text-strong">{$t('admin.data.filterPresets.rawTitle')}</h4>
+      <details class="mt-4 border-t ui-border pt-3">
+        <summary class="mb-2 text-sm font-semibold ui-text-body">{$t('admin.data.filterPresets.rawTitle')}</summary>
         <UiScrollArea
           className="max-h-[15rem] rounded-xl border ui-border ui-surface-soft p-2"
           contentClassName="block"
         >
           <pre class="preset-json-preview">{$filterPresetDraftJsonPreview}</pre>
         </UiScrollArea>
-      </div>
+      </details>
 
       <div class="mt-3 flex flex-wrap gap-2">
         <UiButton
@@ -254,10 +254,15 @@
     align-items: start;
   }
 
+  .preset-editor-panel {
+    border-inline-start: 1px solid var(--panel-border);
+    padding-inline-start: 1rem;
+  }
+
   .preset-list-item {
     width: 100%;
-    border: 1px solid var(--panel-border);
-    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--control-radius);
     padding: 0.55rem 0.65rem;
     display: grid;
     gap: 0.2rem;
@@ -294,8 +299,13 @@
   }
 
   @media (max-width: 980px) {
-    .preset-layout {
-      grid-template-columns: 1fr;
+    .preset-layout { grid-template-columns: minmax(0, 1fr); }
+
+    .preset-editor-panel {
+      border-inline-start: 0;
+      padding-inline-start: 0;
+      border-top: 1px solid var(--panel-border);
+      padding-top: 1rem;
     }
   }
 </style>

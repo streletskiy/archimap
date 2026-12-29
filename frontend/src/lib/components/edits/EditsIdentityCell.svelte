@@ -23,13 +23,12 @@
 <div
   class={cn(
     'edits-identity-cell min-w-0',
-    showBadgesRow ? 'edits-identity-cell--has-badges' : '',
     className
   )}
 >
-  <div class="edits-identity-cell__main flex min-w-0 flex-nowrap items-center gap-2">
-    <span class="shrink-0 text-xs ui-text-subtle">{idLabel}: {normalizedOsmType}/{normalizedOsmId}</span>
-    <p class="min-w-0 flex-1 font-semibold ui-text-strong break-words line-clamp-1">{normalizedAddress}</p>
+  <div class="edits-identity-cell__main flex min-w-0 flex-col items-start gap-1">
+    <span class="order-1 text-xs ui-text-subtle">{idLabel}: {normalizedOsmType}/{normalizedOsmId}</span>
+    <p class="font-semibold ui-text-strong [overflow-wrap:anywhere]">{normalizedAddress}</p>
     {#if normalizedMarkerText}
       <span
         class={cn('shrink-0 rounded-md ui-surface-soft px-2 py-1 text-[11px] font-semibold ui-text-muted', markerClassName)}
@@ -64,21 +63,4 @@
     min-width: 0;
   }
 
-  @media (max-width: 767px) {
-    .edits-identity-cell--has-badges {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .edits-identity-cell--has-badges .edits-identity-cell__main {
-      flex: 1 1 auto;
-    }
-
-    .edits-identity-cell--has-badges .edits-identity-cell__badges {
-      flex: 0 0 auto;
-      flex-wrap: nowrap;
-      white-space: nowrap;
-    }
-  }
 </style>

@@ -1,13 +1,14 @@
 import {
   ModuleLayer, RoofsModule, localPosition, originAt, type LngLat, type RoofsLayerOptions
 } from 'maplibre-landmarks';
+import { createExpression } from '@maplibre/maplibre-gl-style-spec';
 import { SkeletonBuilder } from 'straight-skeleton';
-import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
+import { type BufferAttribute, Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import { BUILDING_FILLS } from '$shared/building-appearance';
-import { registerRoofMaterial } from './building-roofs.js';
+import { registerRoofMaterial, roofPalette } from './building-roofs.js';
 
 type Point = [number, number];
-type Footprint = { centroid: LngLat; polygons: LngLat[][][]; properties: Record<string, unknown> };
+type Footprint = { id: string | number; centroid: LngLat; polygons: LngLat[][][]; properties: Record<string, unknown> };
 type Roof = {
   shape: string;
   wallColor: string;
@@ -269,17 +270,73 @@ function paintRoof(mesh: Mesh, properties: Footprint['properties'], props: Roof)
   }
 }
 
+type RoofBatch = { footprint: Footprint; built: Built };
+const expressions = new WeakMap<unknown[], ReturnType<typeof createExpression>>();
+
+// RoofsModule merges the cached meshes in drawn order. Update only its
+// display buffer so clearing the filter restores the exact original colors.
+export function paintRoofBatch(attribute: BufferAttribute, batch: Iterable<RoofBatch>, filter: unknown[] | null, fill: string) {
+  let compiled = filter && expressions.get(filter);
+  if (filter && !compiled) {
+    compiled = createExpression(filter, 'roof-filter');
+    expressions.set(filter, compiled);
+  }
+  const color = new Color();
+  let offset = 0;
+  for (const { footprint, built } of batch) {
+    const { colors } = built.mesh;
+    if (filter) {
+      const match = compiled?.result === 'success'
+        ? compiled.value.evaluate({ zoom: 0 }, { type: 'Polygon', id: footprint.id, properties: footprint.properties })
+        : null;
+      color.set(match && match !== 'transparent' ? match : fill);
+      for (let i = 0; i < colors.length; i += 3) color.toArray(attribute.array, offset + i);
+    } else {
+      attribute.array.set(colors, offset);
+    }
+    offset += colors.length;
+  }
+  attribute.needsUpdate = true;
+}
+
 class BuildingRoofs extends RoofsModule {
+  private map?: Parameters<RoofsModule['onAdd']>[0]['map'];
+  private lastAttribute?: BufferAttribute;
+  private lastFilter: unknown[] | null = null;
+  private lastFill = '';
+
+  override place(origin: Parameters<RoofsModule['place']>[0]) {
+    super.place(origin);
+    if (!this.map) return;
+    const { filter, fill } = roofPalette(this.map);
+    if (!filter && !this.lastFilter) return;
+    // The pinned plugin replaces the color attribute on every tile merge.
+    const batch = this as unknown as {
+      mesh?: { geometry: { getAttribute(name: string): BufferAttribute } };
+      drawn: Map<string, RoofBatch>;
+    };
+    const attribute = batch.mesh?.geometry.getAttribute('color');
+    if (!attribute || (this.lastAttribute === attribute && this.lastFilter === filter && this.lastFill === fill)) return;
+    paintRoofBatch(attribute, batch.drawn.values(), filter, fill);
+    this.lastAttribute = attribute;
+    this.lastFilter = filter;
+    this.lastFill = fill;
+  }
+
   private unregisterMaterial?: () => void;
 
   override onRemove() {
     this.unregisterMaterial?.();
     this.unregisterMaterial = undefined;
+    this.map = undefined;
+    this.lastAttribute = undefined;
+    this.lastFilter = null;
     super.onRemove();
   }
 
   override onAdd(ctx: Parameters<RoofsModule['onAdd']>[0]) {
     super.onAdd(ctx);
+    this.map = ctx.map;
     // Only the roof scene uses Three.js lighting. Keep its sun and sky
     // neutral like MapLibre's walls while retaining the relief of each slope.
     ctx.scene.traverse((node) => {
