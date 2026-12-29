@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Client } = require('pg');
 const { buildPmtilesSwap } = require('./common');
+const { resolvePmtilesEngine } = require('./manby');
 
 // Include the source of the export contract so a code upgrade cannot reuse an
 // archive generated with older filter properties, height rules or geometry SQL.
@@ -12,23 +13,30 @@ const EXPORT_SOURCE_FILES = [
   'scripts/region-sync/common.ts',
   'scripts/region-sync/region-db.ts',
   'scripts/region-sync/pmtiles-builder.ts',
-  'scripts/region-sync/planetiler.ts',
   'scripts/region-sync/tile-patch-plan.ts',
   'scripts/region-sync/pmtiles-patch.ts',
   'src/lib/server/services/building-filter-query.service.ts',
   'src/lib/server/utils/filter-sql-builder.ts'
 ];
 
-function buildRegionTileSignature(region, rootDir = path.resolve(__dirname, '..', '..')) {
+function buildRegionTileSignature(region, rootDir = path.resolve(__dirname, '..', '..'), env: LooseRecord = process.env) {
+  const engine = resolvePmtilesEngine(env);
+  const nativeExport = Boolean(String(env.ARCHIMAP_GEO_BIN || '').trim());
   const hash = crypto.createHash('sha256');
   hash.update(JSON.stringify({
-    contract: 2,
+    contract: 3,
+    engine,
+    // The runtime ships the native binary without its sources. Bump this
+    // contract whenever the native exporter changes the rendered features.
+    exporter: nativeExport ? 'archimap-geo-v1' : 'node',
     sourceLayer: String(region?.sourceLayer || 'buildings'),
     minZoom: Number(region?.pmtilesMinZoom || 13),
     maxZoom: Number(region?.pmtilesMaxZoom || 16),
     schemaName: String(region?.slug || region?.name || 'region').trim() || 'region'
   }));
-  for (const source of EXPORT_SOURCE_FILES) {
+  const sources = [...EXPORT_SOURCE_FILES, `scripts/region-sync/${engine}.ts`];
+  if (nativeExport) sources.push('scripts/region-sync/native-export.ts');
+  for (const source of sources) {
     hash.update(source);
     hash.update(fs.readFileSync(path.join(rootDir, source)));
   }

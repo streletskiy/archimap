@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.12.0
+
+### 🗺️ Map and building lists
+
+- Browse curated building lists and ranked editions on the map. Use the updated navigation, editor and administration views.
+- Render tagged roof shapes and colors in 3D, including recessed walls, courtyards and long wings. Keep facade colors stable during startup and apply filter colors to roofs and facades.
+- Improve building selection when adjacent features overlap on screen.
+
+### ⚡ Regional updates
+
+- Build regional and administrative PMTiles with Manby. Stream PostgreSQL geometry and properties through Rust, compute building remainders with compatible GEOS versions and retain the PostGIS fallback.
+- Validate large OSM changes as they arrive, keep small files on Node streams and apply complete changes in order with Osmium. Reduce the memory used by search and filter maintenance.
+- Add a [small-host configuration and measurements](docs/performance/low-memory.md) and an optional local nginx service for PMTiles ranges.
+
+### 🚀 Deployment
+
+- Follow the [engine switch procedure](docs/runbook.md#switching-the-pmtiles-engine). Update Compose, the web service and the sync worker together. Stop the old Planetiler container only after verifying the new worker.
+- Existing archives remain available. The next update rebuilds each region once before incremental updates resume. Upgrades from 0.11.9 require no new database migrations. Earlier 0.11 releases may have pending appearance and building list migrations.
+
+[Full comparison](https://github.com/streletskiy/archimap/compare/0.11.0...0.12.0)
+
 ## v0.11.0
 
 ### 🚀 Deployment

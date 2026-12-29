@@ -9,6 +9,25 @@ on:
       - feature/**
 
 jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install GEOS and Rust tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgeos-dev pkg-config
+          rustup component add clippy rustfmt
+
+      - name: Check native geometry exporter
+        working-directory: native/archimap-geo
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
   quality:
     runs-on: ubuntu-latest
     env:
@@ -69,6 +88,14 @@ jobs:
 
       - name: Tests
         run: npm test
+
+      - name: Verify the shipped Manby binary and partial updates
+        run: |
+          docker build --target manby-build -t archimap-manby-test .
+          container="$(docker create archimap-manby-test)"
+          docker cp "$container:/usr/local/bin/manby" "$RUNNER_TEMP/manby"
+          docker rm "$container"
+          MANBY_BIN="$RUNNER_TEMP/manby" node --import tsx --test tests/integration/manby.integration.test.ts
 
       - name: Build
         run: npm run build
@@ -146,3 +173,23 @@ jobs:
 
       - name: PostgreSQL filter performance budget
         run: PERF_DATABASE_URL="$DATABASE_URL" node --import tsx scripts/run-tests.ts tests/integration/performance-postgres.integration.test.ts tests/integration/sync-worker.integration.test.ts
+
+      - name: Native export, regional imports and search
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgeos-dev pkg-config osmium-tool
+          export OSMIUM_BIN="$(command -v osmium)"
+          cargo build --locked --manifest-path native/archimap-geo/Cargo.toml
+          export ARCHIMAP_GEO_BIN="$PWD/native/archimap-geo/target/debug/archimap-geo"
+          export ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL="${DATABASE_URL%/*}/test_tiles"
+          psql "$DATABASE_URL" -c 'CREATE DATABASE test_tiles'
+          DATABASE_URL="$ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL" npm run db:pg:migrate
+          export ARCHIMAP_IMPORT_TEST_DATABASE_URL="$ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL"
+          export ARCHIMAP_SOURCE_STATE_TEST_DATABASE_URL="$ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL"
+          export SEARCH_TEST_DATABASE_URL="$ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL"
+          node --import tsx --test --test-concurrency=1 \
+            tests/integration/osmium-tool.integration.test.ts \
+            tests/integration/region-tile-dirty.integration.test.ts \
+            tests/integration/region-import-incremental.integration.test.ts \
+            tests/integration/region-source-state.integration.test.ts \
+            tests/integration/search-projection-postgres.integration.test.ts

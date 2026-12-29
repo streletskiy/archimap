@@ -14,6 +14,94 @@ const {
 
 const enabled = Boolean(process.env.OSMIUM_BIN || process.env.OSMIUM_CONTAINER);
 
+test('streamed OSC validation and native osmium apply preserve data and the committed cache on failures', {
+  skip: !enabled || !process.env.ARCHIMAP_GEO_BIN,
+  timeout: 30000
+}, async t => {
+  const { prepareManagedRegionSource, deriveManagedReplicationBaseUrl } = require('../../scripts/region-sync/source-cache');
+  const env: NodeJS.ProcessEnv = { ...process.env, REGION_SYNC_DIFF_TIMEOUT_MS: '2500' };
+  const dataDir = fs.mkdtempSync(path.join(env.OSMIUM_HOST_DATA_ROOT || env.ARCHIMAP_DATA_DIR || os.tmpdir(), 'archimap-osc-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const workspace = path.join(dataDir, 'workspace');
+  fs.mkdirSync(workspace);
+  const extract = {
+    extractSource: 'osmfr', extractId: 'example',
+    downloadUrl: 'https://download.openstreetmap.fr/extracts/example.osm.pbf'
+  };
+  const baseUrl = deriveManagedReplicationBaseUrl(extract);
+  const timestamp = seq => new Date(Date.UTC(2026, 10, 3, 0, seq)).toISOString();
+  const xml = path.join(dataDir, 'source.osm');
+  const pbfPath = path.join(workspace, 'source.osm.pbf');
+  fs.writeFileSync(xml, '<osm version="0.6"><node id="1" version="1" lat="56" lon="44"/></osm>');
+  const run = (args, files) => {
+    const command = commandForOsmium(args, files, env);
+    const result = spawnSync(command.executable, command.args, { env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || String(result.error));
+    return result.stdout;
+  };
+  run(['cat', xml, '-o', pbfPath, `--output-header=osmosis_replication_base_url=${baseUrl}`,
+    '--output-header=osmosis_replication_sequence_number=10',
+    `--output-header=osmosis_replication_timestamp=${timestamp(10)}`], [xml, pbfPath]);
+
+  const gzip = gzipSync(`<osmChange version="0.6">${' '.repeat(700000)}<modify>` +
+    '<node id="1" version="2" lat="56" lon="44.01"><tag k="name" v="kept"/></node></modify></osmChange>', { level: 0 });
+  let latest = 10, full = 0;
+  assert.ok(gzip.length > 512 * 1024);
+  let diffResponse = () => new Response(new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < gzip.length; i += 1024) controller.enqueue(gzip.subarray(i, i + 1024));
+      controller.close();
+    }
+  }), { headers: { 'content-length': String(gzip.length) } });
+  const options = {
+    region: { id: 1, ...extract }, dataDir, workspace, importSignature: 'fixture', env,
+    regionCatalog: { findEntry: () => extract }, now: '2026-11-03T01:00:00Z',
+    fetchImpl: async (url, init) => {
+      assert.equal(init.redirect, 'error');
+      assert.ok(url.startsWith(baseUrl));
+      if (url.endsWith('state.txt')) return new Response(`sequenceNumber=${latest}\ntimestamp=${timestamp(latest)}\n`);
+      assert.ok(url.endsWith('.osc.gz'));
+      return diffResponse();
+    },
+    downloadFull: async () => {
+      if (++full > 1) throw new Error('full fallback requested');
+      return { pbfPath, sourceSnapshot: { sizeBytes: fs.statSync(pbfPath).size } };
+    }
+  };
+  const first = await prepareManagedRegionSource(options);
+  latest = 11;
+  const next = await prepareManagedRegionSource({ ...options, previousSnapshot: first.sourceSnapshot });
+  assert.equal(next.sourceMode, 'incremental');
+  assert.equal(next.buildingInputUnchanged, undefined);
+  assert.equal(next.sourceSnapshot.replicationSequence, 11);
+  assert.equal(next.sourceSnapshot.replicationTimestamp, timestamp(11));
+  assert.notEqual(next.sourceSnapshot.sha256, first.sourceSnapshot.sha256);
+  const updated = run(['cat', next.pbfPath, '-f', 'osm'], [next.pbfPath]);
+  assert.match(updated, /node id="1".*version="2"/);
+  assert.match(updated, /k="name" v="kept"/);
+  const committed = fs.readFileSync(next.pbfPath);
+  latest = 12;
+  const cancelled = new AbortController();
+  let stopped = false;
+  diffResponse = () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(gzip.subarray(0, 600000));
+      setTimeout(() => cancelled.abort(new Error('interrupted native validation')), 50);
+    },
+    cancel() { stopped = true; }
+  }));
+  const refresh = { ...options, previousSnapshot: next.sourceSnapshot };
+  await assert.rejects(prepareManagedRegionSource({ ...refresh, signal: cancelled.signal }), /interrupted native validation/);
+  assert.equal(stopped, true);
+  assert.equal(full, 1);
+  const corrupt = Buffer.from(gzip);
+  corrupt[corrupt.length - 8] ^= 0x80;
+  diffResponse = () => new Response(corrupt);
+  await assert.rejects(prepareManagedRegionSource(refresh), /full fallback requested/);
+  assert.equal(full, 2);
+  assert.deepEqual(fs.readFileSync(next.pbfPath), committed);
+});
+
 test(
   'real Osmium preserves dependencies, all tags, node movement, deletes and equal-version diff order',
   {

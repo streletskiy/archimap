@@ -2,6 +2,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { downloadManagedRegionExtract, resolveManagedRegionExtract } = require('./extract-download');
@@ -10,6 +12,9 @@ const DEFAULT_MAX_DIFFS = 11000;
 const DEFAULT_MAX_DIFF_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const DEFAULT_REBASE_DAYS = 30;
+const SMALL_DIFF_BYTES = 512 * 1024;
+const MAX_PREFIX_CHUNKS = 32;
+const EMPTY_PROOF_BYTES = 16 * 1024;
 
 function deriveManagedReplicationBaseUrl(extract) {
   try {
@@ -180,20 +185,18 @@ function positiveInteger(value, fallback, maximum = Number.MAX_SAFE_INTEGER) {
   return Number.isSafeInteger(number) && number > 0 ? Math.min(number, maximum) : fallback;
 }
 
-async function validateChangeGzip(compressed, maxOutputBytes, signal) {
-  if (compressed[0] !== 0x1f || compressed[1] !== 0x8b) throw new Error('Replication file is not gzip');
+async function validateChangeXml(decoder, maxOutputBytes, signal) {
   let bytes = 0, head = '', tail = '', scanTail = '';
   // Bound decoded memory independently from gzip size and worker concurrency.
   // Native osmium subsequently parses the complete XML while applying the batch.
-  const decoder = Readable.from([compressed]).pipe(zlib.createGunzip());
   for await (const chunk of decoder) {
     signal?.throwIfAborted();
     bytes += chunk.length;
     if (bytes > maxOutputBytes) throw new Error('Replication decoded response exceeds size limit');
     const text = chunk.toString('utf8');
     if (/<!DOCTYPE/i.test(scanTail + text)) throw new Error('Invalid OSM change document');
-    scanTail = text.slice(-16);
-    if (head.length < 16384) head = (head + text).slice(0, 16384);
+    scanTail = (scanTail + text).slice(-16);
+    if (head.length < EMPTY_PROOF_BYTES) head = (head + text).slice(0, EMPTY_PROOF_BYTES);
     tail = (tail + text).slice(-4096);
   }
   if (!/<osmChange(?:\s|\/?>)/.test(head) ||
@@ -203,8 +206,109 @@ async function validateChangeGzip(compressed, maxOutputBytes, signal) {
   // This is deliberately a narrow proof, not a second XML parser. The whole
   // decoded document must fit in head and contain no operations or objects.
   // Native osmium still validates/applies every file before this proof is used.
-  const empty = bytes <= 16384 && /^\s*(?:<\?xml\s[^<>]*\?>\s*)?<osmChange\b[^<>]*(?:\/\s*>|>\s*<\/osmChange\s*>)\s*$/.test(head);
+  const empty = bytes <= EMPTY_PROOF_BYTES && /^\s*(?:<\?xml\s[^<>]*\?>\s*)?<osmChange\b[^<>]*(?:\/\s*>|>\s*<\/osmChange\s*>)\s*$/.test(head);
   return { empty };
+}
+
+async function saveChangeWithNode(chunks, file, maxOutputBytes, { signal, abort }) {
+  const output = await fs.promises.open(file, 'wx');
+  async function* persist() {
+    for await (const chunk of chunks) {
+      await output.writeFile(chunk);
+      yield chunk;
+    }
+  }
+  try {
+    const decoder = zlib.createGunzip();
+    decoder.once('error', abort);
+    return await pipeline(persist(), decoder, async decoded => {
+      try { return await validateChangeXml(decoded, maxOutputBytes, signal); }
+      catch (error) { abort(error); throw error; }
+    }, { signal });
+  } finally {
+    await output.close();
+  }
+}
+
+async function saveChangeWithRust(chunks, file, executable, maxBytes, maxOutputBytes, { signal, abort }) {
+  if (!path.isAbsolute(executable)) throw new Error('ARCHIMAP_GEO_BIN must be an absolute path');
+  signal.throwIfAborted();
+  const child = spawn(executable, ['validate-osc', String(maxBytes), String(maxOutputBytes), file], {
+    stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, env: {}
+  });
+  const stop = () => child.kill('SIGKILL');
+  signal.addEventListener('abort', stop, { once: true });
+  let summary = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', chunk => {
+    if (summary.length <= 2048) summary += chunk;
+    if (summary.length > 2048) stop();
+  });
+  const closed = once(child, 'close').then(([code]) => {
+    if (code !== 0 || summary.length > 2048) throw new Error('archimap-geo validate-osc failed');
+  });
+  const writing = pipeline(chunks, child.stdin, { signal });
+  try {
+    await Promise.all([closed, writing]);
+    signal.throwIfAborted();
+    const result = JSON.parse(summary);
+    const stat = await fs.promises.lstat(file);
+    if (!stat.isFile() || result?.compressedBytes !== stat.size || stat.size <= 0 || stat.size > maxBytes ||
+        !Number.isSafeInteger(result.uncompressedBytes) || result.uncompressedBytes <= 0 ||
+        result.uncompressedBytes > maxOutputBytes || typeof result.empty !== 'boolean' ||
+        (result.empty && result.uncompressedBytes > EMPTY_PROOF_BYTES)) {
+      throw new Error('Invalid archimap-geo validate-osc result');
+    }
+    return result;
+  } catch (error) {
+    // Interrupt a stalled HTTP read if the validator rejected a partial gzip.
+    abort(error);
+    stop();
+    await Promise.allSettled([closed, writing]);
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+async function saveReplicationChange(chunks, file, executable, maxBytes, account, request) {
+  const maxOutputBytes = Math.min(maxBytes * 32, 128 * 1024 * 1024);
+  let received = 0;
+  async function* measured() {
+    for await (const chunk of chunks) {
+      account(chunk.length);
+      if ((!received && chunk[0] !== 0x1f) || (received < 2 && chunk.length + received >= 2 && chunk[1 - received] !== 0x8b)) {
+        throw new Error('Replication file is not gzip');
+      }
+      received += chunk.length;
+      yield chunk;
+    }
+    if (received < 2) throw new Error('Replication file is not gzip');
+  }
+  const input = measured();
+  // Content-Length only chooses a validator. Always enforce the actual byte
+  // count for each compressed stream, the entire batch and the inflated XML.
+  const { declaredBytes } = request;
+  if (!executable || (declaredBytes && declaredBytes <= SMALL_DIFF_BYTES)) {
+    return saveChangeWithNode(input, file, maxOutputBytes, request);
+  }
+
+  // Unknown length: keep tiny minute feeds on Node without allowing a peer
+  // sending tiny chunks to grow a large array of retained buffer references.
+  const prefix = [];
+  while (!declaredBytes && received <= SMALL_DIFF_BYTES && prefix.length < MAX_PREFIX_CHUNKS) {
+    const next = await input.next();
+    if (next.done) return saveChangeWithNode(prefix, file, maxOutputBytes, request);
+    prefix.push(next.value);
+  }
+  async function* replay() {
+    yield* prefix;
+    prefix.length = 0;
+    yield* input;
+  }
+  const result = await saveChangeWithRust(replay(), file, executable, maxBytes, maxOutputBytes, request);
+  if (result.compressedBytes !== received) throw new Error('Incomplete archimap-geo replication file');
+  return result;
 }
 
 async function prepareManagedRegionSource(options: LooseRecord) {
@@ -227,37 +331,61 @@ async function prepareManagedRegionSource(options: LooseRecord) {
   const counters = { downloadBytes: 0, downloadRequests: 0, diffCount: 0 };
   const stage = async (detail, progress = null) => { if (onStage) await onStage('download', detail, progress); };
 
-  async function request(url, maxBytes, init: LooseRecord = {}) {
+  async function request(url, maxBytes, consume, batchSignal = null) {
     const controller = new AbortController();
-    const abort = () => controller.abort(signal.reason);
-    signal?.addEventListener('abort', abort, { once: true });
+    const requestSignal = AbortSignal.any([controller.signal, signal, batchSignal].filter(Boolean));
     const timer = setTimeout(() => controller.abort(new Error('Replication request timed out')), timeoutMs);
+    let response, body;
     try {
-      signal?.throwIfAborted();
+      requestSignal.throwIfAborted();
       counters.downloadRequests++;
       // Trusted providers serve these paths directly. Refuse redirect-based SSRF.
-      const response = await fetchImpl(url, { ...init, redirect: 'error', signal: controller.signal });
-      if (!response.ok) throw new Error(`Replication request failed: HTTP ${response.status}`);
+      response = await fetchImpl(url, { redirect: 'error', signal: requestSignal });
+      requestSignal.throwIfAborted();
+      if (!response.ok || !response.body) throw new Error(`Replication request failed: HTTP ${response.status}`);
       const length = Number(response.headers?.get?.('content-length') || 0);
       if (length > maxBytes) throw new Error('Replication response exceeds size limit');
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of response.body) {
-        const buffer = Buffer.from(chunk); size += buffer.length;
-        counters.downloadBytes += buffer.length;
-        if (size > maxBytes) throw new Error('Replication response exceeds size limit');
-        chunks.push(buffer);
+      body = typeof response.body.getReader === 'function'
+        ? Readable.fromWeb(response.body, { signal: requestSignal })
+        : Readable.from(response.body, { objectMode: false, signal: requestSignal });
+      async function* measured() {
+        let size = 0;
+        for await (const chunk of body) {
+          if (!chunk.length) continue;
+          size += chunk.length;
+          counters.downloadBytes += chunk.length;
+          if (size > maxBytes) throw new Error('Replication response exceeds size limit');
+          yield chunk;
+        }
       }
-      return Buffer.concat(chunks);
+      const result = await consume(measured(), {
+        signal: requestSignal,
+        abort: error => controller.abort(error),
+        declaredBytes: Number.isSafeInteger(length) && length > 0 ? length : null
+      });
+      requestSignal.throwIfAborted();
+      return result;
+    } catch (error) {
+      requestSignal.throwIfAborted();
+      throw error;
     } finally {
       clearTimeout(timer);
-      signal?.removeEventListener('abort', abort);
+      if (body) body.destroy();
+      else if (response?.body?.cancel) await response.body.cancel().catch(() => {});
     }
+  }
+
+  function requestState(url) {
+    return request(url, 16384, async chunks => {
+      const smallState = [];
+      for await (const chunk of chunks) smallState.push(chunk);
+      return parseReplicationState(Buffer.concat(smallState).toString('utf8'));
+    });
   }
 
   let latestPromise = null;
   function latestState() {
-    if (!latestPromise) latestPromise = request(`${expectedBase}state.txt`, 16384).then(bytes => parseReplicationState(bytes.toString('utf8')));
+    if (!latestPromise) latestPromise = requestState(`${expectedBase}state.txt`);
     return latestPromise;
   }
   function normalizeMetadata(metadata) {
@@ -283,15 +411,19 @@ async function prepareManagedRegionSource(options: LooseRecord) {
     // Replication numbers define contiguous intervals. As in pyosmium, the
     // published frontier and its exact final state anchor the whole batch;
     // intermediate state files do not authenticate their OSC payloads.
-    const finalState = parseReplicationState((await request(
-      `${baseState.baseUrl}${sequencePath(targetState.sequence)}.state.txt`, 16384
-    )).toString('utf8'));
+    const finalState = await requestState(`${baseState.baseUrl}${sequencePath(targetState.sequence)}.state.txt`);
     if (finalState.sequence !== targetState.sequence || finalState.timestamp !== targetState.timestamp) {
       throw new Error('Replication target state does not match the captured frontier');
     }
     const diffsDir = fs.mkdtempSync(path.join(workspace, 'diffs-'));
+    const batch = new AbortController();
+    const executable = String(env.ARCHIMAP_GEO_BIN || '').trim();
     const files = new Array(count);
     let next = 0, downloadedDiffBytes = 0, firstError = null, allChangesEmpty = true;
+    function account(length) {
+      downloadedDiffBytes += length;
+      if (downloadedDiffBytes > maxTotalBytes) throw new Error('Replication batch exceeds size limit');
+    }
     await stage(`downloading ${count} regional updates`, 0);
     const workers = Array.from({ length: Math.min(concurrency, count) }, async () => {
       while (!firstError) {
@@ -300,20 +432,24 @@ async function prepareManagedRegionSource(options: LooseRecord) {
           signal?.throwIfAborted();
           const sequence = baseState.sequence + index + 1;
           const baseUrl = `${baseState.baseUrl}${sequencePath(sequence)}`;
-          const compressed = await request(`${baseUrl}.osc.gz`, maxDiffBytes);
-          downloadedDiffBytes += compressed.length;
-          if (downloadedDiffBytes > maxTotalBytes) throw new Error('Replication batch exceeds size limit');
-          const validation = await validateChangeGzip(compressed, Math.min(maxDiffBytes * 32, 128 * 1024 * 1024), signal);
-          allChangesEmpty = allChangesEmpty && validation.empty;
           const file = path.join(diffsDir, `${String(sequence).padStart(9, '0')}.osc.gz`);
-          fs.writeFileSync(file, compressed, { flag: 'wx' });
+          const validation = await request(`${baseUrl}.osc.gz`, maxDiffBytes, (chunks, context) =>
+            saveReplicationChange(chunks, file, executable, maxDiffBytes, account, context), batch.signal);
+          allChangesEmpty = allChangesEmpty && validation.empty === true;
           files[index] = file;
           counters.diffCount++;
-        } catch (error) { firstError ||= error; }
+        } catch (error) {
+          firstError ||= error;
+          batch.abort(firstError);
+        }
       }
     });
     await Promise.all(workers);
-    if (firstError) throw firstError;
+    if (firstError) {
+      await fs.promises.rm(diffsDir, { recursive: true, force: true });
+      throw firstError;
+    }
+    signal?.throwIfAborted();
     if (files.filter(Boolean).length !== count) throw new Error('Replication changes are not contiguous');
     const targetPath = path.join(workspace, `updated-${crypto.randomUUID()}.osm.pbf`);
     const state = { ...targetState, baseUrl: baseState.baseUrl };

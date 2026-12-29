@@ -31,7 +31,14 @@ test('PostgreSQL search publication, durable changes, all tags and exact tag cou
     await insert(3, { building: 'yes', 'building:part': 'yes', name: 'mixedbuilding' });
     await insert(4, { building: 'yes', 'custom:art': 'rarevalue' });
     await reader.query("INSERT INTO local.architectural_info(osm_type,osm_id,name) VALUES ('way',1,'renamed')");
-    await rebuildPostgresSearchIndex(worker);
+    assert.equal(Number((await reader.query('SELECT count(*) FROM building_data_changes')).rows[0].count), 4);
+    await rebuildPostgresSearchIndex({
+      async query(...args) {
+        const result = await worker.query(...args);
+        assert.ok(result.rows.length <= 1, 'full rebuild must not transfer the queue to the worker');
+        return result;
+      }
+    });
     assert.deepEqual(await matches('fresco'), [1]);
     assert.deepEqual(await matches('rarevalue'), [4]);
     assert.deepEqual(await matches('renamed'), [1]);
@@ -39,6 +46,15 @@ test('PostgreSQL search publication, durable changes, all tags and exact tag cou
     assert.deepEqual(await matches('oldalias'), []);
     assert.deepEqual(await matches('partonly'), []);
     assert.deepEqual(await matches('mixedbuilding'), [3]);
+    // A forced dictionary repair must replace stale keys as well as rebuild counts.
+    const expectedKeys = (await reader.query('SELECT tag_key FROM filter_tag_key_counts ORDER BY tag_key')).rows;
+    await reader.query("UPDATE filter_tag_keys_cache SET tag_key='obsolete' WHERE tag_key='rare'");
+    await reader.query("UPDATE filter_tag_key_counts SET feature_count=100 WHERE tag_key='rare'");
+    require('child_process').execFileSync(process.execPath, ['--import', 'tsx', 'workers/rebuild-filter-tag-keys-cache.worker.ts'], {
+      env: { ...process.env, DB_PROVIDER: 'postgres', DATABASE_URL: url.toString(), FILTER_TAG_KEYS_REBUILD_FULL: 'true' },
+      timeout: 30000
+    });
+    assert.deepEqual((await reader.query('SELECT tag_key FROM filter_tag_keys_cache ORDER BY tag_key')).rows, expectedKeys);
     assert.equal(Number((await reader.query("SELECT feature_count FROM filter_tag_key_counts WHERE tag_key='rare'")).rows[0].feature_count), 1);
     assert.equal((await reader.query("SELECT tags_json FROM osm.building_contours WHERE osm_id=1")).rows[0].tags_json.includes('oldname'), true);
     const untouched = (await reader.query('SELECT updated_at FROM building_search_source WHERE osm_id=1')).rows[0].updated_at;

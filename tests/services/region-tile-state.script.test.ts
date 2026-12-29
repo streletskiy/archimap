@@ -36,6 +36,10 @@ test('tile signature changes when output configuration changes', () => {
   assert.equal(signature, buildRegionTileSignature({ ...region }));
   assert.notEqual(signature, buildRegionTileSignature({ ...region, pmtilesMaxZoom: 15 }));
   assert.notEqual(signature, buildRegionTileSignature({ ...region, sourceLayer: 'different' }));
+  const defaultSignature = buildRegionTileSignature(region, undefined, {});
+  assert.equal(defaultSignature, buildRegionTileSignature(region, undefined, { PMTILES_ENGINE: 'manby', MANBY_THREADS: '2' }));
+  assert.notEqual(defaultSignature, buildRegionTileSignature(region, undefined, { PMTILES_ENGINE: 'planetiler' }));
+  assert.notEqual(defaultSignature, buildRegionTileSignature(region, undefined, { ARCHIMAP_GEO_BIN: 'archimap-geo' }));
 });
 
 test('failed archive move restores the previously published file', () => {

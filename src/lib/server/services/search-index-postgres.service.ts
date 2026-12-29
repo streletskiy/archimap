@@ -39,8 +39,8 @@ function buildPostgresSearchSourceSelect(joinSql = '') {
   return `WITH base AS MATERIALIZED (
     SELECT bc.osm_type, bc.osm_id,
       public.archimap_parse_tags(bc.tags_json) AS tags,
-      CASE WHEN ai.osm_id IS NULL THEN public.archimap_parse_tags(bc.tags_json)
-        ELSE public.archimap_search_tags(bc.tags_json, to_jsonb(ai)) END AS effective_tags,
+      CASE WHEN ai.osm_id IS NOT NULL
+        THEN public.archimap_search_tags(bc.tags_json, to_jsonb(ai)) END AS local_tags,
       ai.name AS local_name, ai.address AS local_address, ai.style AS local_style,
       ai.architect AS local_architect, ai.design_ref AS local_design_ref,
       CASE WHEN ai.osm_id IS NULL THEN 0 ELSE 1 END AS local_priority,
@@ -70,7 +70,7 @@ function buildPostgresSearchSourceSelect(joinSql = '') {
     SELECT osm_type || '/' || osm_id::text AS osm_key, osm_type, osm_id,
       name, address, style, architect, design_ref, local_priority, center_lon, center_lat, NOW() AS updated_at,
       setweight(to_tsvector('simple', concat_ws(' ', name, address, style, architect, design_ref)), 'A') ||
-      setweight(jsonb_to_tsvector('simple', effective_tags, '["string","numeric","key"]'::jsonb), 'D') AS search_tsv
+      setweight(jsonb_to_tsvector('simple', COALESCE(local_tags, tags), '["string","numeric","key"]'::jsonb), 'D') AS search_tsv
     FROM resolved
   ) SELECT ${SEARCH_COLUMNS} FROM projected WHERE search_tsv <> ''::tsvector`;
 }
@@ -169,10 +169,13 @@ async function rebuildPostgresSearchIndex(client, { afterBuild = null }: LooseRe
       await client.query('ALTER INDEX public.search_next_osm RENAME TO idx_building_search_source_osm');
       await client.query('ALTER INDEX public.search_next_tsv RENAME TO idx_building_search_source_tsv');
       await client.query('ALTER INDEX public.search_next_style RENAME TO idx_building_search_style');
-      await client.query(`SELECT pending.osm_type, pending.osm_id FROM public.building_data_changes pending
-        JOIN search_rebuild_ack consumed USING (osm_type, osm_id)
-        WHERE pending.generation = consumed.generation
-        ORDER BY pending.osm_type, pending.osm_id FOR UPDATE OF pending`);
+      // Take every lock in import order without buffering the full queue in node-postgres.
+      await client.query(`SELECT count(*) FROM (
+        SELECT 1 FROM public.building_data_changes pending
+          JOIN search_rebuild_ack consumed USING (osm_type, osm_id)
+          WHERE pending.generation = consumed.generation
+          ORDER BY pending.osm_type, pending.osm_id FOR UPDATE OF pending
+      ) locked`);
       await client.query(`DELETE FROM public.building_data_changes pending USING search_rebuild_ack consumed
         WHERE pending.osm_type = consumed.osm_type AND pending.osm_id = consumed.osm_id
           AND pending.generation = consumed.generation`);

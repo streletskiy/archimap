@@ -31,6 +31,7 @@
 - [Client](performance/client.md)
 - [Server](performance/server.md)
 - [PMTiles](performance/pmtiles.md)
+- [Low-memory deployment](performance/low-memory.md)
 - [Profiling](performance/profiling.md)
 - [Filter Coverage Window](performance/filter-coverage-window.md)
 

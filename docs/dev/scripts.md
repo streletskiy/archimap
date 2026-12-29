@@ -38,7 +38,7 @@
 - `npm run admin:create-master -- --email=<email> --password=<password>`: create or promote master admin.
 - `npm run tiles:build -- --region-id=<id>`: build/sync one managed region through the region pipeline.
 - `python scripts/build-admin-regions-geojson.py`: rebuild the admin region coverage GeoJSON in `frontend/static/admin-regions.geojson`. Country coverage primarily follows Geofabrik extracts with Natural Earth display contours, combined extracts such as Senegal and Gambia and Israel and Palestine can use Natural Earth unions, Somalia is expanded with the Natural Earth Somaliland polygon, `guernsey-jersey` is restored through a Natural Earth Jersey + Guernsey union, Cyprus uses a Natural Earth full-island union, Kosovo uses a Natural Earth `XK` override, curated `osmfr` country coverage fills gaps such as Kuwait, Qatar, and Aland Islands, Falkland Islands are added through an explicit Geofabrik extract alias with a Natural Earth contour, US states reuse Natural Earth Admin 1 boundaries for admin-map display, Russia regions reuse Natural Earth Admin 1 boundaries while keeping `osmfr` extract ids except for Crimea where the Crimea Republic and Sevastopol Natural Earth polygons are merged into one `geofabrik` `russia/crimean-fed-district` contour, curated `osmfr` overlays add missing regions such as Lesser Antilles and Reunion, and Kazakhstan has its Baikonur gap filled for admin selection.
-- `npm run admin:regions:pmtiles`: rebuild the admin region coverage archive in `frontend/static/admin-regions.pmtiles` from `frontend/static/admin-regions.geojson`. It uses local `planetiler` when available, otherwise a Dockerized runtime-base fallback. The command also writes `frontend/static/admin-regions.pmtiles.meta.json` with the GeoJSON hash used for freshness checks.
+- `npm run admin:regions:pmtiles` rebuilds `frontend/static/admin-regions.pmtiles` from the checked-in GeoJSON and writes the input hash, engine, schema revision, layer and zoom range to the companion `.meta.json`. Use `MANBY_BIN` or put `manby` on `PATH`. The [Planetiler fallback](../runbook.md#switching-the-pmtiles-engine) is explicit. Runtime refreshes publish a separate copy under `data/cache`.
 - `node --import tsx scripts/ensure-admin-regions-pmtiles.ts`: verify the served admin coverage archive under `frontend/build/client/` and rebuild it only if the committed metadata/hash says the archive is stale or missing.
 - `node --import tsx scripts/sync-osm-region.ts --region-id=<id>`: direct managed region sync orchestrator.
 - `node --import tsx scripts/sync-osm-region.ts --region-id=<id> --pmtiles-only`: rebuild PMTiles from already imported DB rows.
@@ -47,8 +47,8 @@
 Notes:
 
 - `scripts/sync-osm-region.ts` is intentionally thin; implementation stages live in `scripts/region-sync/extract-download.ts`, `osm2pgsql-import.ts`, `region-db.ts`, `import-applier.ts`, and `pmtiles-builder.ts`.
-- Managed region sync is PostgreSQL-only. The runtime path no longer uses SQLite, QuackOSM, DuckDB, Python importer helpers, `osmium`, or `tippecanoe`.
-- `pmtiles-builder.ts` uses `planetiler` for regional PMTiles builds.
+- Managed region sync uses PostgreSQL. Regional replication applies diffs with `osmium`.
+- `pmtiles-builder.ts` runs Manby by default for both full and partial builds. The [environment settings](env.md) cover engine selection and scratch space.
 - Managed imports use `osm2pgsql` flex into a per-run PostgreSQL staging schema and then merge into canonical tables; `REGION_SYNC_IMPORT_APPLY_BATCH_SIZE` still controls apply batching details where relevant.
 - `frontend/vite.config.ts` is the source of truth for SvelteKit 3 configuration, adapter settings, and shared aliases.
 - `frontend/src/theme-init.ts` is the source of truth for the initial theme bootstrap. The generated `frontend/static/theme-init.js` is produced by frontend `generate:bootstrap`; do not edit the generated file directly.

@@ -2,7 +2,7 @@
 
 ## Web and import isolation
 
-Compose runs six services. `archimap` runs as UID 1000 without Docker access; the
+Compose runs five services by default. `archimap` runs as UID 1000 without Docker access. The
 authenticated, internal-only `sync-worker:3253` owns scheduling, imports and sidecar
 execution. The worker derives its RPC credential from `SESSION_SECRET`; an explicit
 `SYNC_WORKER_TOKEN` can override it. Do not publish port 3253. Both processes must
@@ -11,17 +11,20 @@ share the same credential. Standalone development retains in-process workers whe
 
 The worker publishes administrative boundary archives atomically under
 `data/cache/admin-regions.pmtiles`, shared with the web container. The bundled
-archive remains a fallback until the shared copy exists. Archive builds execute
-inside the existing Planetiler sidecar and copy their inputs explicitly, so Docker
-host paths do not need to match paths inside the worker.
+archive remains a fallback until the shared copy exists. The worker runs Manby
+inside its own container using the worker’s memory budget and scratch volume.
+The [optional Planetiler profile](../runbook.md#switching-the-pmtiles-engine)
+adds a separate Java container.
 
 The public port binds to loopback by default. Set `ARCHIMAP_BIND_ADDRESS` explicitly
 if the reverse proxy is on another host. Existing writable bind mounts must permit
 UID 1000 to access `data`; verify this before switching an existing Linux deployment.
 
-Memory ceilings total 14.75 GiB by default: PostgreSQL 8 GiB, web and worker 1.5 GiB
-each, Planetiler 2.5 GiB, osm2pgsql 1 GiB and Redis 256 MiB. These are ceilings, not
-reservations. Leave headroom for the host. All logs rotate at 20 MiB, keeping three
+The default memory ceilings total 12.25 GiB across PostgreSQL (8 GiB), web and
+worker (1.5 GiB each), osm2pgsql (1 GiB) and Redis (256 MiB). The optional
+Planetiler service adds 2.5 GiB. Leave headroom for the operating system. For
+a smaller host see [the low-memory configuration](../performance/low-memory.md).
+All logs rotate at 20 MiB, keeping three
 files per container. PostgreSQL uses 16 MiB `work_mem` per operation; web statements
 expire after 15 seconds and imports use a separate four-connection pool.
 

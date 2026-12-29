@@ -90,12 +90,11 @@ services:
     depends_on:
       db-postgres:
         condition: service_healthy
-      planetiler:
-        condition: service_started
       osm2pgsql:
         condition: service_started
 
   planetiler:
+    profiles: ['planetiler']
     image: ${PLANETILER_IMAGE:-streletskiy/archimap:planetiler-0.12.0-r1}
     container_name: archimap-planetiler
     restart: unless-stopped

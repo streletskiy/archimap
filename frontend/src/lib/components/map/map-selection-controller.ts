@@ -48,7 +48,7 @@ type SelectionPointLike = {
 
 type SelectionFeatureLike =
   | {
-      layer?: { id?: string };
+      layer?: { id?: string; type?: string };
       id?: number | string | null;
       properties?: Record<string, unknown> | null;
       geometry?: {
@@ -88,7 +88,7 @@ export function createMapSelectionController({
   let lastHandledBuildingClickSig: string | null = null;
   let lastHoveredBuildingSig: string | null = null;
   let lastPointerPoint: SelectionPointLike | null = null;
-  // Thin PMTiles contour strokes need a small buffer so hover can catch the edge.
+  // Keep thin outlines easy to hit when the pointer lands just outside.
   const BUILDING_HIT_BUFFER_PX = 4;
 
   function getFeatureKind(feature: SelectionFeatureLike) {
@@ -248,33 +248,29 @@ export function createMapSelectionController({
     lastHoveredBuildingSig = hoverKey;
   }
 
-  function getPrimaryBuildingFeature(event: { point?: SelectionPointLike | null }) {
-    const map = getMap?.();
-    if (!map) return null;
-    if (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) return null;
-    const normalizedPoint = getNormalizedPoint(event?.point);
-    if (!normalizedPoint) return null;
+  function getPointerTarget(map: FilterMapLike, { x, y }: { x: number; y: number }) {
     const searchLayerIds = getRenderableLayerIds([SEARCH_RESULTS_CLUSTER_LAYER_ID, SEARCH_RESULTS_LAYER_ID]);
-    const searchFeatures =
-      searchLayerIds.length > 0
-        ? map.queryRenderedFeatures(normalizedPoint, {
-            layers: searchLayerIds
-          })
-        : [];
-    if (Array.isArray(searchFeatures) && searchFeatures.length > 0) {
-      return null;
+    const buildingLayerIds = getRenderableLayerIds(getInteractiveBuildingLayerIds(getActiveRegions?.() || []));
+    const layers = [...searchLayerIds, ...buildingLayerIds];
+    if (!layers.length) return { search: false, feature: null };
+
+    // MapLibre treats a plain {x, y} as options for a viewport-wide query.
+    const hits = map.queryRenderedFeatures([x, y], { layers }) as SelectionFeatureLike[];
+    if (hits.some((hit) => searchLayerIds.includes(hit?.layer?.id))) {
+      return { search: true, feature: null };
     }
-    const activeRegions = getActiveRegions?.() || [];
-    const buildingLayerIds = getRenderableLayerIds(getInteractiveBuildingLayerIds(activeRegions));
-    if (buildingLayerIds.length === 0) return null;
-    const queryBounds = [
-      [normalizedPoint.x - BUILDING_HIT_BUFFER_PX, normalizedPoint.y - BUILDING_HIT_BUFFER_PX],
-      [normalizedPoint.x + BUILDING_HIT_BUFFER_PX, normalizedPoint.y + BUILDING_HIT_BUFFER_PX]
+    if (hits.length || !buildingLayerIds.length) {
+      // A neighbouring outline can overlap the interior under the pointer.
+      // Keep MapLibre's front-to-back order among surfaces, including 3D parts.
+      const surface = hits.find((hit) => hit?.layer?.type === 'fill' || hit?.layer?.type === 'fill-extrusion');
+      return { search: false, feature: surface ?? hits[0] };
+    }
+    const bounds = [
+      [x - BUILDING_HIT_BUFFER_PX, y - BUILDING_HIT_BUFFER_PX],
+      [x + BUILDING_HIT_BUFFER_PX, y + BUILDING_HIT_BUFFER_PX]
     ];
-    const features = map.queryRenderedFeatures(queryBounds, {
-      layers: buildingLayerIds
-    });
-    return features?.[0] || null;
+    const nearby = map.queryRenderedFeatures(bounds, { layers: buildingLayerIds }) as SelectionFeatureLike[];
+    return { search: false, feature: nearby[0] };
   }
 
   function handleMapPointerMove(
@@ -299,35 +295,12 @@ export function createMapSelectionController({
     }
     lastPointerPoint = { x: normalizedPoint.x, y: normalizedPoint.y };
 
-    const searchLayerIds = getRenderableLayerIds([SEARCH_RESULTS_CLUSTER_LAYER_ID, SEARCH_RESULTS_LAYER_ID]);
-    const searchFeatures =
-      searchLayerIds.length > 0
-        ? map.queryRenderedFeatures(normalizedPoint, {
-            layers: searchLayerIds
-          })
-        : [];
-    if (Array.isArray(searchFeatures) && searchFeatures.length > 0) {
+    const { search, feature } = getPointerTarget(map, normalizedPoint);
+    if (search) {
       clearHoveredBuilding();
       setMapCursor('pointer');
       return;
     }
-
-    const activeRegions = getActiveRegions?.() || [];
-    const buildingLayerIds = getRenderableLayerIds(getInteractiveBuildingLayerIds(activeRegions));
-    if (buildingLayerIds.length === 0) {
-      clearHoveredBuilding();
-      setMapCursor('');
-      return;
-    }
-
-    const queryBounds = [
-      [normalizedPoint.x - BUILDING_HIT_BUFFER_PX, normalizedPoint.y - BUILDING_HIT_BUFFER_PX],
-      [normalizedPoint.x + BUILDING_HIT_BUFFER_PX, normalizedPoint.y + BUILDING_HIT_BUFFER_PX]
-    ];
-    const features = map.queryRenderedFeatures(queryBounds, {
-      layers: buildingLayerIds
-    });
-    const feature = Array.isArray(features) ? features[0] : null;
     const identity = feature ? getFeatureIdentity(feature) : null;
     if (!feature || !identity) {
       clearHoveredBuilding();
@@ -467,7 +440,11 @@ export function createMapSelectionController({
     originalEvent?: { timeStamp?: number; shiftKey?: boolean };
     lngLat?: SelectionLngLat;
   }) {
-    const feature = getPrimaryBuildingFeature(event);
+    const map = getMap?.();
+    if (!map || (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded())) return;
+    const point = getNormalizedPoint(event?.point);
+    if (!point) return;
+    const { feature } = getPointerTarget(map, point);
     if (!feature) return;
     const identity = getFeatureIdentity(feature);
     if (!identity) return;

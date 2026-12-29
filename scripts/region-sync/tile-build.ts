@@ -1,9 +1,11 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const { createWorkspace, removeWorkspace } = require('./common');
 const { buildRegionTileSignature, canReuseRegionArchive, canPatchRegionArchive, publishRegionTiles, readRegionTileState } = require('./tile-state');
 const { buildTilePatchPlan, DEFAULT_MAX_DIRTY_TILES } = require('./tile-patch-plan');
 const { exportRegionMembersToGeojsonNdjson } = require('./region-db');
 const { buildPmtilesFromGeojson } = require('./pmtiles-builder');
+const { resolvePmtilesEngine } = require('./manby');
 const { usesPlanetilerLocalIo } = require('./planetiler');
 
 function planRegionTilePatch(region, dirtyBounds) {
@@ -39,17 +41,19 @@ async function buildRegionTiles({ region, runtimeOptions, workspace, archivePath
   const exportFeatures = dependencies.exportFeatures || exportRegionMembersToGeojsonNdjson;
   const build = dependencies.build || buildPmtilesFromGeojson;
   const patch = dependencies.patch || ((options) => require('./pmtiles-patch').patchPmtilesArchive(options));
-  const signature = buildRegionTileSignature(region);
+  const engine = resolvePmtilesEngine(env);
+  const signature = buildRegionTileSignature(region, undefined, env);
   let state = await readState(runtimeOptions.databaseUrl, region.id);
   signal?.throwIfAborted();
   const identity = { state, signature, archivePath };
   if (!forceFull && canReuseRegionArchive(identity)) {
     onStage('publish', 100, 'unchanged rendering data; reusing published pmtiles archive');
     return { archivePath, bounds: region.bounds || null, exportedFeatureCount: 0,
-      buildResult: { engine: 'planetiler', mode: 'unchanged', shardCount: 1, reusedShardCount: 1 } };
+      buildResult: { engine, mode: 'unchanged', shardCount: 1, reusedShardCount: 1 } };
   }
   const builtArchivePath = path.join(workspace, 'region.pmtiles');
-  const inputBase = usesPlanetilerLocalIo(env) ? env.REGION_SYNC_TILE_INPUT_DIR?.trim() : '';
+  const inputBase = engine === 'manby' || usesPlanetilerLocalIo(env) ? env.REGION_SYNC_TILE_INPUT_DIR?.trim() : '';
+  if (inputBase) fs.mkdirSync(inputBase, { recursive: true });
   const exportAndBuild = async (tileWindows, outputPath) => {
     signal?.throwIfAborted();
     // Keep the large export off the shared filesystem. Publication still uses
@@ -58,7 +62,7 @@ async function buildRegionTiles({ region, runtimeOptions, workspace, archivePath
     const geojsonPath = path.join(exportDir, 'region-build.ndjson');
     try {
       onStage('export', null, tileWindows ? 'exporting complete features around changed tiles' : 'exporting region members from PostgreSQL');
-      const exported = await exportFeatures({ ...runtimeOptions, regionId: region.id, outputPath: geojsonPath, tileWindows });
+      const exported = await exportFeatures({ ...runtimeOptions, regionId: region.id, outputPath: geojsonPath, tileWindows, env });
       if (!tileWindows && exported.importedFeatureCount <= 0) {
         throw new Error('Region has no features, PMTiles rebuild aborted; keeping previous archive');
       }
@@ -91,7 +95,7 @@ async function buildRegionTiles({ region, runtimeOptions, workspace, archivePath
         await publish({ databaseUrl: runtimeOptions.databaseUrl, regionId: region.id,
           revision: state.data_revision, signature, archivePath, builtArchivePath, expectedBase: state, signal });
         return { archivePath, bounds: exported.regionBounds, exportedFeatureCount: exported.importedFeatureCount,
-          buildResult: { engine: 'planetiler', mode: 'incremental', shardCount: 1,
+          buildResult: { engine, mode: 'incremental', shardCount: 1,
             dirtyTileCount: plan.dirtyTileIds.length, ...counts } };
       } catch (error) {
         signal?.throwIfAborted();

@@ -1,0 +1,17 @@
+[package]
+name = "archimap-geo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+flate2 = "1"
+geos = { version = "11.3.1", features = ["v3_11_0"] }
+memchr = "2"
+roxmltree = "0.21"
+ryu-js = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+strip = true

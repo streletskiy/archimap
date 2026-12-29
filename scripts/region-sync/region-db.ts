@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { Client } = require('pg');
+const { exportNativeGeojson } = require('./native-export');
 const {
   closeWriteStream,
   ensureDir,
@@ -14,6 +15,7 @@ const POSTGRES_REGION_EXPORT_PARTS_TABLE = 'region_export_parts_tmp';
 const POSTGRES_REGION_EXPORT_PARTS_TABLE_REF = `pg_temp.${POSTGRES_REGION_EXPORT_PARTS_TABLE}`;
 const POSTGRES_REGION_EXPORT_PARTS_GIST_INDEX = 'region_export_parts_geom_gist';
 const POSTGRES_REGION_EXPORT_SELECTED_REF = 'pg_temp.region_export_selected_tmp';
+const POSTGRES_REGION_EXPORT_MATCHES_REF = 'pg_temp.region_export_matches_tmp';
 const BUILDING_JSON_KEY_SQL = '"building"';
 const BUILDING_PART_JSON_KEY_SQL = '"building:part"';
 const BUILDING_PART_ALT_JSON_KEY_SQL = '"building_part"';
@@ -38,7 +40,7 @@ function buildPostgresFeatureKindSql(columnName = 'bc.tags_json') {
   `;
 }
 
-async function preparePostgresRegionExportPartsTable(client, regionId, selectedFeatures = false) {
+async function preparePostgresRegionExportPartsTable(client, regionId, selectedFeatures = false, matchParents = false) {
   const normalizedRegionId = Number(regionId);
   if (!Number.isInteger(normalizedRegionId) || normalizedRegionId <= 0) {
     throw new Error('Region export requires a positive integer regionId');
@@ -68,8 +70,42 @@ async function preparePostgresRegionExportPartsTable(client, regionId, selectedF
       ${selectedFeatures ? `AND ${buildPostgresFeatureKindSql('parent.tags_json')} = 'building'
         ORDER BY bc.osm_type, bc.osm_id` : ''}
   `, [normalizedRegionId]);
-  await client.query(`CREATE INDEX ${POSTGRES_REGION_EXPORT_PARTS_GIST_INDEX} ON ${POSTGRES_REGION_EXPORT_PARTS_TABLE} USING GIST (geom)`);
+  if (!matchParents) {
+    await client.query(`CREATE INDEX ${POSTGRES_REGION_EXPORT_PARTS_GIST_INDEX} ON ${POSTGRES_REGION_EXPORT_PARTS_TABLE} USING GIST (geom)`);
+  }
   await client.query(`ANALYZE ${POSTGRES_REGION_EXPORT_PARTS_TABLE}`);
+  if (matchParents) {
+    await client.query(`CREATE TEMP TABLE region_export_matches_tmp ON COMMIT DROP AS
+      SELECT parent.osm_type, parent.osm_id, ST_Collect(part.geom ORDER BY part.osm_type, part.osm_id) AS parts
+      FROM ${POSTGRES_REGION_EXPORT_PARTS_TABLE_REF} part
+      JOIN LATERAL (
+        SELECT b.osm_type, b.osm_id
+        FROM osm.building_contours b
+        WHERE ${overlappingPart('b')}
+          AND ${buildPostgresFeatureKindSql('b.tags_json')} = 'building'
+          AND EXISTS (
+            SELECT 1 FROM ${selectedFeatures ? POSTGRES_REGION_EXPORT_SELECTED_REF : 'public.data_region_memberships'} m
+            WHERE m.osm_type = b.osm_type AND m.osm_id = b.osm_id
+              ${selectedFeatures ? '' : 'AND m.region_id = $1'}
+            -- A new region can still look empty to the planner. Do not
+            -- scan its entire membership list once for every part.
+            OFFSET 0
+          )
+        -- Keep the scan driven by parts, probing the canonical GiST index.
+        OFFSET 0
+      ) parent ON true
+      GROUP BY parent.osm_type, parent.osm_id`, selectedFeatures ? [] : [normalizedRegionId]);
+    await client.query(`ALTER TABLE ${POSTGRES_REGION_EXPORT_MATCHES_REF} ADD PRIMARY KEY (osm_type, osm_id)`);
+    await client.query(`ANALYZE ${POSTGRES_REGION_EXPORT_MATCHES_REF}`);
+  }
+}
+
+// A diagonal footprint can enclose unrelated parts in its bbox.
+function overlappingPart(parent) {
+  return `part.geom && ${parent}.geom
+    AND part.min_lon >= ${parent}.min_lon AND part.max_lon <= ${parent}.max_lon
+    AND part.min_lat >= ${parent}.min_lat AND part.max_lat <= ${parent}.max_lat
+    AND ST_Relate(part.geom, ${parent}.geom, '2********')`;
 }
 
 function buildPostgresRegionExportQuery({ regionSql = '$1' } = {}) {
@@ -101,13 +137,17 @@ function parentAppearanceTagsSql(feature, regionSql) {
     THEN (
       SELECT CASE WHEN count(*) = 1 THEN min(outline.tags_json) END
       FROM osm.building_contours outline
-      JOIN public.data_region_memberships membership
-        ON membership.osm_type = outline.osm_type AND membership.osm_id = outline.osm_id
-       AND membership.region_id = ${regionSql}
       WHERE outline.geom ~ ${feature}.geom
         AND ST_Covers(outline.geom, ${feature}.geom)
         AND POSITION('${BUILDING_JSON_KEY_SQL}' IN outline.tags_json) > 0
         AND (outline.osm_type, outline.osm_id) <> (${feature}.osm_type, ${feature}.osm_id)
+        AND EXISTS (
+          SELECT 1 FROM public.data_region_memberships membership
+          WHERE membership.osm_type = outline.osm_type AND membership.osm_id = outline.osm_id
+            AND membership.region_id = ${regionSql}
+          -- Probe membership only for spatial candidates, even before autoanalyze.
+          OFFSET 0
+        )
     ) END`;
 }
 
@@ -115,7 +155,8 @@ function buildPostgresRegionBaseGeojsonExportQuery({
   regionSql = '$1',
   partsTableRef = POSTGRES_REGION_EXPORT_PARTS_TABLE_REF,
   orderBy = true,
-  selectedFeatures = false
+  selectedFeatures = false,
+  matched = false
 } = {}) {
   const featureKindSql = buildPostgresFeatureKindSql('bc.tags_json');
   return `
@@ -130,22 +171,16 @@ function buildPostgresRegionBaseGeojsonExportQuery({
       rm.min_lat,
       rm.max_lon,
       rm.max_lat,
-      CASE
+      ${matched ? '(matches.osm_id IS NOT NULL)::integer' : `CASE
         WHEN rm.feature_kind = 'building'
          AND EXISTS (
            SELECT 1
            FROM ${partsTableRef} part
-           WHERE part.geom && rm.geom
-             AND part.min_lon >= rm.min_lon
-             AND part.max_lon <= rm.max_lon
-             AND part.min_lat >= rm.min_lat
-             AND part.max_lat <= rm.max_lat
-             -- A diagonal footprint can enclose unrelated parts in its bbox.
-             AND ST_Relate(part.geom, rm.geom, '2********')
+           WHERE ${overlappingPart('rm')}
          )
         THEN 1
         ELSE 0
-      END AS render_hide_base_when_parts
+      END`} AS render_hide_base_when_parts
     FROM (
       SELECT
         bc.osm_type,
@@ -163,6 +198,7 @@ function buildPostgresRegionBaseGeojsonExportQuery({
         ON bc.osm_type = drm.osm_type AND bc.osm_id = drm.osm_id
       WHERE drm.region_id = ${regionSql}`}
     ) rm
+    ${matched ? `LEFT JOIN ${POSTGRES_REGION_EXPORT_MATCHES_REF} matches USING (osm_type, osm_id)` : ''}
     WHERE rm.feature_kind IN ('building', 'building_part')
     ${orderBy ? 'ORDER BY rm.osm_type, rm.osm_id' : ''}
   `;
@@ -172,22 +208,14 @@ function buildPostgresRegionRemainderGeojsonExportQuery({
   regionSql = '$1',
   partsTableRef = POSTGRES_REGION_EXPORT_PARTS_TABLE_REF,
   orderBy = true,
-  selectedFeatures = false
+  selectedFeatures = false,
+  matched = false,
+  native = false
 } = {}) {
   const featureKindSql = buildPostgresFeatureKindSql('bc.tags_json');
-  return `
-    SELECT
-      b.osm_type,
-      b.osm_id,
-      b.tags_json,
-      NULL::text AS parent_tags_json,
-      'building_remainder'::text AS feature_kind,
-      ST_AsGeoJSON(derived.remainder_geom)::text AS geometry_json,
-      derived.min_lon,
-      derived.min_lat,
-      derived.max_lon,
-      derived.max_lat,
-      0 AS render_hide_base_when_parts
+  const buildings = matched ? `
+    FROM ${POSTGRES_REGION_EXPORT_MATCHES_REF} matches
+    JOIN osm.building_contours b USING (osm_type, osm_id)` : `
     FROM (
       SELECT
         bc.osm_type,
@@ -203,7 +231,38 @@ function buildPostgresRegionRemainderGeojsonExportQuery({
       JOIN osm.building_contours bc
         ON bc.osm_type = drm.osm_type AND bc.osm_id = drm.osm_id
       WHERE drm.region_id = ${regionSql}`}
-    ) b
+    ) b`;
+  // Keep the GEOS input order independent of the GiST plan and selected
+  // window. Near-collinear edges are sensitive to the order of the union.
+  const collection = matched ? 'matches.parts'
+    : `(SELECT ST_Collect(part.geom ORDER BY part.osm_type, part.osm_id)
+        FROM ${partsTableRef} part WHERE ${overlappingPart('b')})`;
+  const ordering = orderBy ? 'ORDER BY b.osm_type, b.osm_id' : '';
+  if (native) {
+    if (!matched) throw new Error('Native remainder export requires precomputed matches');
+    // Keep the indexed spatial join on the server. Send full-precision WKB
+    // for a single parent and its complete set of parts to GEOS in Rust.
+    return `
+      SELECT b.osm_type::text, b.osm_id::bigint, b.tags_json::text,
+        ST_AsBinary(b.geom), ST_AsBinary(matches.parts)
+      ${buildings}
+      ${ordering}
+    `;
+  }
+  return `
+    SELECT
+      b.osm_type,
+      b.osm_id,
+      b.tags_json,
+      NULL::text AS parent_tags_json,
+      'building_remainder'::text AS feature_kind,
+      ST_AsGeoJSON(derived.remainder_geom)::text AS geometry_json,
+      derived.min_lon,
+      derived.min_lat,
+      derived.max_lon,
+      derived.max_lat,
+      0 AS render_hide_base_when_parts
+    ${buildings}
     JOIN LATERAL (
       SELECT
         remainder_geom,
@@ -214,22 +273,15 @@ function buildPostgresRegionRemainderGeojsonExportQuery({
       FROM (
         SELECT ST_Multi(ST_CollectionExtract(ST_Difference(b.geom, part_union.geom), 3)) AS remainder_geom
         FROM (
-          SELECT ST_UnaryUnion(ST_Collect(part.geom)) AS geom
-          FROM ${partsTableRef} part
-          WHERE part.geom && b.geom
-            AND part.min_lon >= b.min_lon
-            AND part.max_lon <= b.max_lon
-            AND part.min_lat >= b.min_lat
-            AND part.max_lat <= b.max_lat
-            AND ST_Relate(part.geom, b.geom, '2********')
+          SELECT ST_UnaryUnion(${collection}) AS geom OFFSET 0
         ) part_union
         WHERE part_union.geom IS NOT NULL
       ) remainder
       WHERE remainder.remainder_geom IS NOT NULL
         AND NOT ST_IsEmpty(remainder.remainder_geom)
     ) derived ON TRUE
-    WHERE b.feature_kind = 'building'
-    ${orderBy ? 'ORDER BY b.osm_type, b.osm_id' : ''}
+    ${matched ? '' : "WHERE b.feature_kind = 'building'"}
+    ${ordering}
   `;
 }
 
@@ -560,12 +612,15 @@ async function preparePostgresRegionExportSelection(client, regionId, tileWindow
   await client.query(`ANALYZE ${POSTGRES_REGION_EXPORT_SELECTED_REF}`);
 }
 
-async function exportRegionMembersToGeojsonNdjson({ dbProvider, databaseUrl, regionId, outputPath, tileWindows = null }: LooseRecord) {
+async function exportRegionMembersToGeojsonNdjson({
+  dbProvider, databaseUrl, regionId, outputPath, tileWindows = null, env = process.env
+}: LooseRecord) {
   assertPostgresRegionSyncOptions({ dbProvider, databaseUrl });
   const windows = normalizeTileWindows(tileWindows);
   const selectedFeatures = windows !== null;
   ensureDir(outputPath);
-  const writer = fs.createWriteStream(outputPath, {
+  const executable = String(env.ARCHIMAP_GEO_BIN || '').trim();
+  const writer = executable ? null : fs.createWriteStream(outputPath, {
     encoding: 'utf8',
     highWaterMark: 1024 * 1024
   });
@@ -610,40 +665,39 @@ async function exportRegionMembersToGeojsonNdjson({ dbProvider, databaseUrl, reg
           };
           await preparePostgresRegionExportSelection(client, normalizedRegionId, windows);
         }
-        await preparePostgresRegionExportPartsTable(client, normalizedRegionId, selectedFeatures);
-        await streamPostgresCursorRows({
-          client,
-          query: buildPostgresRegionBaseGeojsonExportQuery({ regionSql: String(normalizedRegionId), selectedFeatures }),
-          params: [],
-          manageTransaction: false,
-          cursorName: 'region_members_base_geojson_export_cursor',
-          onRows: async (rows) => {
-            for (const row of rows) {
-              await writeRow(row);
-            }
+        await preparePostgresRegionExportPartsTable(client, normalizedRegionId, selectedFeatures, Boolean(executable));
+        const options = { regionSql: String(normalizedRegionId), selectedFeatures, matched: Boolean(executable) };
+        const baseQuery = buildPostgresRegionBaseGeojsonExportQuery(options);
+        const remainderQuery = buildPostgresRegionRemainderGeojsonExportQuery(options);
+        if (executable) {
+          ({ importedFeatureCount, bounds } = await exportNativeGeojson({
+            client, executable, baseQuery, outputPath,
+            databaseRemainderQuery: remainderQuery,
+            remainderQuery: buildPostgresRegionRemainderGeojsonExportQuery({ ...options, native: true })
+          }));
+        } else {
+          for (const [phase, query] of [['base', baseQuery], ['remainder', remainderQuery]]) {
+            await streamPostgresCursorRows({
+              client, query, params: [], manageTransaction: false,
+              cursorName: `region_members_${phase}_geojson_export_cursor`,
+              onRows: async (rows) => {
+                for (const row of rows) await writeRow(row);
+              }
+            });
           }
-        });
-        await streamPostgresCursorRows({
-          client,
-          query: buildPostgresRegionRemainderGeojsonExportQuery({ regionSql: String(normalizedRegionId), selectedFeatures }),
-          params: [],
-          manageTransaction: false,
-          cursorName: 'region_members_remainder_geojson_export_cursor',
-          onRows: async (rows) => {
-            for (const row of rows) {
-              await writeRow(row);
-            }
-          }
-        });
+        }
         await client.query(`DROP TABLE IF EXISTS ${POSTGRES_REGION_EXPORT_PARTS_TABLE}`);
         await client.query('COMMIT');
       } catch (error) {
-        await client.query('ROLLBACK').catch(() => {});
+        // A cancelled COPY TO can still own the socket. Closing this
+        // dedicated connection rolls the transaction back without waiting
+        // for a query queued behind a reader that no longer exists.
+        if (!executable) await client.query('ROLLBACK').catch(() => {});
         throw error;
       }
     });
   } finally {
-    await closeWriteStream(writer);
+    if (writer) await closeWriteStream(writer);
   }
 
   return {

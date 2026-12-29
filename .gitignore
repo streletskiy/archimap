@@ -42,6 +42,7 @@ src/lib/version.generated.json
 frontend/src/lib/version.generated.json
 files/
 .benchmarks
+native/**/target/
 .skills
 .claude/worktrees/
 

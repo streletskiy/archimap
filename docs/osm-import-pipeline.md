@@ -10,7 +10,7 @@ It is the source of truth for the current managed architecture:
 - `osmium` keeps the complete source current and selects buildings with their existing source dependencies before `osm2pgsql` staging.
 - Controlled merge/apply of changed objects into canonical tables.
 - Durable changed-object search maintenance and exact filter-tag key counts.
-- Reuse of validated unchanged PMTiles archives; `planetiler` as the only build engine when rebuilding is required.
+- Reuse of validated unchanged PMTiles archives and incremental or full builds with Manby.
 
 SQLite region sync, QuackOSM, DuckDB, Python importer helpers and `tippecanoe` are not part of this pipeline.
 
@@ -65,10 +65,9 @@ The standard admin create flow is curated-only:
 - `aria2`
 - `osmium`
 - `osm2pgsql`
-- `planetiler`
-- Java runtime for `planetiler`
+- `manby` for tile generation with the default configuration
 
-The Docker deployment provides `aria2c` and `osmium` in the application image and runs `osm2pgsql` and Java/Planetiler in separate service containers. Native executables are also supported. Full downloads normally use `aria2c`; source preparation can fall back to streamed fetch. Optional Osmium container execution supports local development.
+The sync worker uses the application image with `aria2c`, `osmium`, the Rust exporter and validator `archimap-geo` and Manby. Compose runs `osm2pgsql` separately. The optional `planetiler` profile provides Java and Planetiler for [explicit rollback](runbook.md#switching-the-pmtiles-engine). Full downloads normally use `aria2c`. Source preparation can fall back to streamed fetch. Optional Osmium container execution supports local development.
 
 ## End-to-end flow
 
@@ -109,7 +108,7 @@ The Docker deployment provides `aria2c` and `osmium` in the application image an
 10. The overlap-safety model is preserved through `data_region_memberships`, so overlapping regions do not delete each other's objects. Source-cut checks prevent an older overlapping extract from rolling back newer shared contours. After the apply transaction commits, the staging schema is dropped before tile work starts.
 11. [`scripts/region-sync/tile-state.ts`](../scripts/region-sync/tile-state.ts) checks the region's persisted rendering revision, publication revision, export-code/configuration signature and archive size/modification time. A matching nonempty archive is reused without export or build. Metadata-only changes can still update search/filter data while retaining the same map archive.
 12. When rebuilding is necessary, the planner chooses a complete build or a bounded set of changed tiles. A compatible base archive and complete spatial invalidation history are required for partial updates. Export streams all current canonical features needed by the selected buffered tile windows, or the complete region for a full build. An indexed temporary parts table includes the full dependencies of selected parents, even when a part falls outside the immediate window. Separate base and remainder passes retain whole source geometries. Synthetic `building_remainder` features remain derived output, and Node never buffers the full region.
-13. [`scripts/region-sync/pmtiles-builder.ts`](../scripts/region-sync/pmtiles-builder.ts) runs Planetiler with unchanged geometry/quality settings. The engine stages work in a unique container-local directory by default and copies a completed archive back once. MVT IDs derive from `osm_id * 2 + relationBit`, keeping the same identity in full and subset exports; `osm_key` and the existing ID/render/filter properties remain available to the map. Partial publication replaces complete changed tiles, removes changed tiles that became empty and copies all untouched compressed tiles from the old archive. The export-contract change forces one complete rebuild of older publications before partial reuse.
+13. [`scripts/region-sync/pmtiles-builder.ts`](../scripts/region-sync/pmtiles-builder.ts) runs Manby on the complete export or on the selected subset. The GeoJSON `id` encodes `osm_id * 2 + relationBit` in both paths. The MVT layer carries `osm_key`, identity, display and filter attributes. Partial publication replaces complete changed tiles, removes changed tiles that became empty and copies the untouched compressed tiles. A change to the builder or exporter invalidates the old signature, so the next refresh builds a complete archive.
 14. `tile-state.ts` publishes into `data/regions/buildings-region-<slug>.pmtiles`. A short row lock validates the captured rendering revision before swapping the file, recording publication metadata and clearing covered dirty bounds. Newer changes reject the stale publication and retain their pending invalidations. A per-region session advisory lock remains held through commit and backup cleanup, including when separate CLI rebuilds overlap.
 15. Runtime follow-ups consume the durable search change queue, including when source/import/tile work was reused. Initial projection upgrades or explicit full rebuilds use a shadow search table with atomic publication; ordinary refreshes update changed IDs. Filter-tag keys are maintained transactionally from counts instead of rescanning every contour. The managed runtime coalesces follow-ups until its sync queue drains; standalone sync requests incremental search maintenance directly. Source cache cleanup retains the database's committed active file and removes superseded cache files while the per-region lock is still held.
 16. Runtime clients receive region PMTiles metadata through `/app-config.js` and fetch byte ranges via `/api/data/regions/:regionId/pmtiles`.
@@ -126,7 +125,7 @@ Managed sync emits these high-level stages:
 - `extract`: when necessary, `osm2pgsql` staging from the complete local source
 - `apply`: controlled merge/apply into canonical tables
 - `export`: export region members from PostgreSQL for PMTiles input
-- `build`: `planetiler` PMTiles build
+- `build` reports the selected PMTiles engine and tile work.
 - `publish`: protected PMTiles swap/publish
 - `followup`: search/filter maintenance
 
@@ -152,6 +151,8 @@ Sync summaries include `sourceMode` (`full`, `incremental`, `cached`, `unchanged
 ### `scripts/region-sync/source-cache.ts` and `source-state.ts`
 
 - Validate the complete cached PBF and update it from trusted, contiguous regional replication files.
+- Stream compressed changes to exclusive files while checking the gzip stream, XML envelope and size limits. Use native `archimap-geo validate-osc` for large inputs and Node streams for small inputs. With an unknown length, buffer up to 32 initial chunks or until the 512 KiB threshold is crossed. A malformed stream cancels the batch.
+- Keep the original compressed bytes for ordered application with Osmium. Only completely inspected, empty change documents up to 16 KiB can qualify for the unchanged-input shortcut. The full source and replication metadata still advance.
 - Publish source files immutably and keep the active pointer and replication cut in PostgreSQL.
 - Serialize source preparation per region and canonical/source-state changes through the shared apply lock.
 - Fingerprint the import contract, including building selection and Osmium commands, separately from the tile export contract.
@@ -214,12 +215,17 @@ Sync summaries include `sourceMode` (`full`, `incremental`, `cached`, `unchanged
 
 - Consumes exported region NDJSON.
 - Keeps derived render features such as `building_remainder` in the export/build phase and avoids writing them into canonical contour tables.
-- Writes `osm_key`/`osm_type` on exported building features before invoking `planetiler`, so the PMTiles contract for map selection/highlight stays stable across tile-engine changes.
-- Runs `planetiler` only.
+- Passes the regional layer, zoom range and public property list to the selected builder. Both builders use the same OSM identity scheme.
+
+### `scripts/region-sync/manby.ts`
+
+- Runs the bundled Manby CLI on the exported NDJSON. The same runner consumes the administrative GeoJSON collection with a separate attribute list.
+- Uses an isolated scratch directory and stages the archive before replacing the workspace output. A failure propagates to the caller without switching engines.
+- Uses ordinary MVT output for full and partial builds. Shared parent and remainder IDs are intentional, so partial updates replace tiles instead of updating features by ID.
 
 ### `scripts/region-sync/planetiler.ts`
 
-- Uses native Planetiler or the configured existing engine container.
+- With `PMTILES_ENGINE=planetiler`, uses native Planetiler or the configured running container.
 - Gives each build isolated temporary storage; container execution stages input and output locally by default, with a shared-filesystem opt-out.
 - Derives stable encoded OSM IDs from properties instead of the GeoJSON reader's sequential row numbers.
 - Copies and flushes a completed archive into a reserved sibling before replacing the caller's workspace output; failed builds/copies preserve its previous output.

@@ -11,6 +11,8 @@ export default [
       'node_modules/**',
       'data/**',
       '.git/**',
+      '.benchmarks/**',
+      'native/**/target/**',
       'frontend/.svelte-kit/**',
       'frontend/build/**',
       'frontend/svelte.config.js',

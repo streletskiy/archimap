@@ -763,6 +763,11 @@ async function main() {
         dataDir: benchmarkDataDir,
         dbProvider: runtimeOptions.dbProvider,
         env: {
+          PMTILES_ENGINE: process.env.PMTILES_ENGINE || 'manby',
+          MANBY_BIN: process.env.MANBY_BIN || 'manby',
+          MANBY_THREADS: process.env.MANBY_THREADS || '1',
+          MANBY_MEMORY_BUDGET: process.env.MANBY_MEMORY_BUDGET || '192M',
+          ARCHIMAP_GEO_BIN: process.env.ARCHIMAP_GEO_BIN || null,
           PLANETILER_BIN: process.env.PLANETILER_BIN || null,
           PMTILES_PROGRESS_JSON: process.env.PMTILES_PROGRESS_JSON || 'true',
           PMTILES_PROGRESS_INTERVAL_SEC: process.env.PMTILES_PROGRESS_INTERVAL_SEC || '5',

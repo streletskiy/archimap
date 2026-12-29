@@ -104,16 +104,22 @@ On first startup with an empty data-settings DB, bootstrap only records that DB-
 - `REGION_SYNC_DIFF_CONCURRENCY` - concurrent regional diff downloads; default and maximum `8`. A catch-up batch requests the latest state, the target state and `N` diff files (`N + 2` requests); an unchanged cursor needs only the latest-state request.
 - `REGION_SYNC_DIFF_TIMEOUT_MS` - timeout per replication HTTP request; default `30000`, capped at `120000`.
 - `REGION_SYNC_SOURCE_REBASE_DAYS` - refresh the complete regional source after this age even if replication is available; default `30`, capped at `365`. This also bounds accumulation of objects that leave a provider extract.
-- `PLANETILER_BIN` - optional path to a native Planetiler wrapper/command. The Compose deployment normally uses the separate Java/Planetiler service when no native executable is available.
+- `PMTILES_ENGINE` selects `manby` (default) or `planetiler` for both regional and administrative PMTiles. Invalid values fail the build. An engine change prevents reuse and patching until [the next full build](../runbook.md#switching-the-pmtiles-engine).
+- `MANBY_BIN` points to the executable. The app image sets `/usr/local/bin/manby`. For local use the default is `manby` on `PATH`.
+- `MANBY_THREADS` sets the positive integer thread count, default `1`.
+- `MANBY_MEMORY_BUDGET` sets the Manby CLI memory budget, default `192M`. Allow extra memory for the worker, file cache and other allocations. See [the small VPS configuration](../performance/low-memory.md).
+- `ARCHIMAP_GEO_BIN` is the absolute path to the native PostgreSQL exporter and large replication file validator. The app image sets `/usr/local/bin/archimap-geo`. An empty value selects the Node exporter and streaming gzip checks independently of the tile engine. Switching exporters invalidates the region archive signature.
+- `PMTILES_NGINX` is set to `true` for the web service by [the nginx override](../../docker-compose.nginx.yml). Only enable it behind the supplied proxy, which replaces the internal request header and keeps the app port private. The override binds to `127.0.0.1` on `PORT` regardless of `ARCHIMAP_BIND_ADDRESS`. `PMTILES_NGINX_IMAGE` can override the pinned Alpine image. See [setup and rollback](../performance/low-memory.md#local-nginx-for-pmtiles).
+- `PLANETILER_BIN` selects a native Planetiler command for the optional `planetiler` engine. Compose can instead use the sidecar with `COMPOSE_PROFILES=planetiler`.
 - `PLANETILER_CONTAINER` - existing Planetiler container used when native execution is unavailable; default `archimap-planetiler`.
 - `PLANETILER_HOST_DATA_ROOT` / `PLANETILER_CONTAINER_DATA_ROOT` - shared path mapping for Planetiler inputs, schemas and completed outputs; defaults `/app/data` in the caller and `/data` in the engine container. Override these for host-side development with a different shared-volume path.
 - `REGION_SYNC_PLANETILER_LOCAL_IO` - default `true`: container execution stages input, feature sorting and output in a unique container-local `/tmp` directory, then copies the completed archive back once. `false` (also `0` or `off`) uses a unique shared workspace instead. Native execution uses the system temporary directory by default without copying its input. This changes disk placement only; rendering settings remain unchanged.
-- `REGION_SYNC_TILE_INPUT_DIR` - optional absolute export scratch directory. The Compose sync worker sets it to `/app/data/tile-inputs` on a Docker volume mounted at `/data/tile-inputs` in Planetiler. With local I/O enabled, Planetiler reads this export directly. With the setting absent, input staging uses the regular shared workspace.
+- `REGION_SYNC_TILE_INPUT_DIR` sets an absolute scratch directory. Compose mounts the worker’s `tile-inputs` volume at `/app/data/tile-inputs` for the NDJSON export and Manby scratch files. Without this setting, the region workspace holds the export and Manby uses the system temporary directory. The optional Planetiler sidecar mounts the volume read-only at `/data/tile-inputs`.
 - `REGION_SYNC_EMIT_STAGE_JSON` - emits structured stage/progress events from the managed sync CLI. The legacy `PMTILES_PROGRESS_JSON` / `PMTILES_PROGRESS_INTERVAL_SEC` variables do not control the current builder.
 - `REGION_SYNC_WORKSPACE_STALE_HOURS` - stale-cleanup threshold for leftover `data/workspaces/archimap-region-*` per-run workspaces; default `24`.
 - `REGION_SYNC_IMPORT_APPLY_BATCH_SIZE` - apply-stage batching knob for the PostgreSQL merge/apply path.
 - `REGION_SYNC_RENDER_CACHE_REFRESH` - legacy opt-in maintenance of `osm.region_render_features`; default `false`. Managed sync and `--pmtiles-only` export directly from canonical rows and do not depend on that cache.
-- `ADMIN_REGIONS_PMTILES_ON_START` - `auto` (default), `always`, or `never`; controls whether the container startup checks and optionally rebuilds `frontend/build/client/admin-regions.pmtiles`.
+- `ADMIN_REGIONS_PMTILES_ON_START` controls startup publication to `data/cache/admin-regions.pmtiles`. The default `auto` checks the archive, input hash, engine, schema revision, layer and zoom range. `always` rebuilds on every start. `never` skips the check and build.
 - `SESSION_SECRET`, `APP_SETTINGS_SECRET`, SMTP credentials, Redis/session settings
 
 ## Map defaults
@@ -137,7 +143,7 @@ These values are used as fallback camera only when neither URL nor the saved cli
 - Canonical building data needs a forced re-import:
   use `--force-import`; this bypasses the unchanged-source import shortcut while preserving normal source validation and replication.
 - `node --import tsx scripts/sync-osm-region.ts --region-id=<id>` fails during PMTiles build:
-  verify the native `PLANETILER_BIN` or running `PLANETILER_CONTAINER`, shared path mapping and available scratch disk space. `REGION_SYNC_PLANETILER_LOCAL_IO=false` moves scratch work onto the shared output filesystem if the container-local filesystem is too small.
+  check the selected engine, `MANBY_BIN` and scratch disk space. For Planetiler, verify `PLANETILER_BIN` or the running `PLANETILER_CONTAINER` and shared path mapping. `REGION_SYNC_PLANETILER_LOCAL_IO=false` moves Planetiler scratch work onto the shared output filesystem.
 - Newly created regions do not appear on the map:
   verify the region has a successful sync, non-empty bounds, and a PMTiles file under `data/regions/`.
 

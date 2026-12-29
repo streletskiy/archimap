@@ -728,7 +728,7 @@ test('computeGeometryBounds handles Point, Polygon, MultiPolygon and GeometryCol
   assert.equal(computeGeometryBounds({ type: 'Point', coordinates: [] }), null);
 });
 
-test('buildPmtilesFromGeojson shells out to planetiler only', async () => {
+test('buildPmtilesFromGeojson supports the explicitly selected Planetiler fallback', async () => {
   if (process.platform === 'win32') {
     // Bash-based fake binary is only reliable on POSIX; Docker/runtime coverage
     // exercises the real path elsewhere.
@@ -771,6 +771,7 @@ test('buildPmtilesFromGeojson shells out to planetiler only', async () => {
       outputPath,
       env: {
         ...process.env,
+        PMTILES_ENGINE: 'planetiler',
         PLANETILER_BIN: fakePlanetilerPath
       }
     });
@@ -817,7 +818,7 @@ test('buildPmtilesFromGeojson reports a single build stage to progress listeners
       onShardProgress(event) {
         progressEvents.push(event);
       },
-      env: { PLANETILER_BIN: 'planetiler' },
+      env: { PMTILES_ENGINE: 'planetiler', PLANETILER_BIN: 'planetiler' },
       spawnSyncRef(exe, args) {
         assert.equal(exe, 'planetiler');
         if (args[0] !== '--version') {

@@ -80,7 +80,43 @@ RUN osmium --version
 
 RUN mkdir -p /app/data/cache
 
-FROM ${RUNTIME_BASE_IMAGE} AS runtime
+FROM ${NODE_IMAGE} AS manby-build
+
+ARG TARGETARCH
+RUN apk add --no-cache curl \
+  && case "$TARGETARCH" in \
+       amd64) arch=x86_64; sha=99f9498373bb3daefbaed695f1be1e4b065b27d3ba23b3c4de9942bf61d53ac6 ;; \
+       arm64) arch=aarch64; sha=299a3141846e5ddb020b49de6f3f9cf05798bf1e1d08d6d9e566c24db7145a8a ;; \
+       *) echo "Unsupported Manby architecture: $TARGETARCH" >&2; exit 1 ;; \
+     esac \
+  && curl --fail --location --retry 3 \
+    "https://github.com/birkskyum/manby/releases/download/v0.2.22/manby-${arch}-unknown-linux-musl.tar.gz" -o /tmp/manby.tar.gz \
+  && echo "${sha}  /tmp/manby.tar.gz" | sha256sum -c - \
+  && mkdir /tmp/manby \
+  && tar -xzf /tmp/manby.tar.gz --strip-components=1 -C /tmp/manby \
+  && install -D /tmp/manby/manby /usr/local/bin/manby \
+  && install -Dm644 /tmp/manby/LICENSE.md /usr/local/share/doc/manby/LICENSE.md \
+  && install -Dm644 /tmp/manby/NOTICE.md /usr/local/share/doc/manby/NOTICE.md
+
+FROM ${NODE_IMAGE} AS geo-build
+
+RUN apk add --no-cache cargo build-base pkgconf geos-dev
+WORKDIR /geo
+COPY native/archimap-geo/Cargo.toml native/archimap-geo/Cargo.lock ./
+COPY native/archimap-geo/src ./src
+RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
+  cargo build --locked --release -j 2
+
+FROM ${RUNTIME_BASE_IMAGE} AS native-runtime
+
+RUN apk add --no-cache geos
+COPY --from=manby-build /usr/local/bin/manby /usr/local/bin/manby
+COPY --from=manby-build /usr/local/share/doc/manby /usr/local/share/doc/manby
+COPY --from=geo-build /geo/target/release/archimap-geo /usr/local/bin/archimap-geo
+RUN manby --version && archimap-geo --version
+ENV MANBY_BIN=/usr/local/bin/manby ARCHIMAP_GEO_BIN=/usr/local/bin/archimap-geo
+
+FROM native-runtime AS runtime
 
 WORKDIR /app
 ENV NODE_ENV=production
