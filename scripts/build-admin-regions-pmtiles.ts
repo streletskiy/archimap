@@ -2,9 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { resolvePmtilesEngine, runManbyBuild } = require('./region-sync/manby');
 const {
   detectPlanetilerExecutable,
-  normalizeAttributeKeys,
   runPlanetilerBuild,
   writePlanetilerSchema
 } = require('./region-sync/planetiler');
@@ -14,6 +14,12 @@ const DEFAULT_INPUT = path.join(REPO_ROOT, 'frontend', 'static', 'admin-regions.
 const DEFAULT_OUTPUT = path.join(REPO_ROOT, 'frontend', 'static', 'admin-regions.pmtiles');
 const DEFAULT_METADATA_OUTPUT = `${DEFAULT_OUTPUT}.meta.json`;
 const DEFAULT_LAYER = 'regions';
+// Match the bundled public map layer. Download and update URLs belong only
+// to the region catalog and must not be repeated in every tile.
+const ADMIN_REGION_ATTRIBUTE_KEYS = Object.freeze([
+  'ExtractId', 'ExtractSource', 'GeometrySource', 'Id', 'Iso2', 'Iso3166_2', 'Name', 'RegionKind', 'Slug'
+]);
+const ADMIN_PMTILES_CONTRACT = 1;
 const DEFAULT_PLANETILER_BIN = String(process.env.PLANETILER_BIN || 'planetiler').trim() || 'planetiler';
 const DEFAULT_PLANETILER_CONTAINER =
   String(process.env.PLANETILER_CONTAINER || 'archimap-planetiler').trim() || 'archimap-planetiler';
@@ -147,22 +153,6 @@ function canRunPlanetilerContainer(container) {
   return result.status === 0;
 }
 
-function collectAdminRegionAttributeKeys(inputPath) {
-  const payload = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
-  const keys = new Set();
-  for (const feature of Array.isArray(payload?.features) ? payload.features : []) {
-    const properties = feature?.properties;
-    if (!properties || typeof properties !== 'object' || Array.isArray(properties)) continue;
-    for (const key of Object.keys(properties)) {
-      const normalizedKey = String(key || '').trim();
-      if (normalizedKey) {
-        keys.add(normalizedKey);
-      }
-    }
-  }
-  return normalizeAttributeKeys([...keys]);
-}
-
 function buildPmtilesLocal({
   input,
   output,
@@ -182,7 +172,7 @@ function buildPmtilesLocal({
       layer,
       minZoom,
       maxZoom,
-      attributeKeys: collectAdminRegionAttributeKeys(input),
+      attributeKeys: ADMIN_REGION_ATTRIBUTE_KEYS,
       includeFeatureId: false,
       env: process.env
     });
@@ -205,7 +195,7 @@ function buildPmtilesContainer({
     schemaName: 'ArchiMap Admin Regions',
     inputPath: `${workspace}/input.geojson`,
     layer,
-    attributeKeys: collectAdminRegionAttributeKeys(input),
+    attributeKeys: ADMIN_REGION_ATTRIBUTE_KEYS,
     includeFeatureId: false
   });
 
@@ -233,29 +223,14 @@ function buildPmtilesContainer({
   }
 }
 
-function writeMetadata({
-  input,
-  output,
-  metadataOutput,
-  layer,
-  minZoom,
-  maxZoom,
-  planetilerBin,
-  planetilerContainer,
-  mode
-}) {
+function writeMetadata({ input, output, metadataOutput, ...build }) {
   const payload = {
     input: toRepoRelative(input),
     output: toRepoRelative(output),
     inputBytes: Number(fs.statSync(input).size || 0),
     inputSha256: hashFile(input),
     outputBytes: Number(fs.statSync(output).size || 0),
-    layer,
-    minZoom,
-    maxZoom,
-    planetilerBin,
-    planetilerContainer,
-    mode,
+    ...build,
     generatedAt: new Date().toISOString()
   };
   ensureParentDir(metadataOutput);
@@ -264,17 +239,25 @@ function writeMetadata({
 
 function main() {
   const options = parseArgs();
+  const engine = resolvePmtilesEngine();
   ensureInputExists(options.input);
   ensureParentDir(options.output);
   ensureParentDir(options.metadataOutput);
 
-  const useLocalBuild =
-    options.local ||
-    canRunLocalPlanetiler(
-      options.planetilerBin || detectPlanetilerExecutable(process.env) || DEFAULT_PLANETILER_BIN
-    );
+  const useLocalBuild = engine === 'manby' || options.local ||
+    canRunLocalPlanetiler(options.planetilerBin || detectPlanetilerExecutable(process.env) || DEFAULT_PLANETILER_BIN);
 
-  if (useLocalBuild) {
+  if (engine === 'manby') {
+    runManbyBuild({
+      inputPath: options.input,
+      outputPath: options.output,
+      schemaName: 'ArchiMap Admin Regions',
+      layer: options.layer,
+      minZoom: options.minZoom,
+      maxZoom: options.maxZoom,
+      attributeKeys: ADMIN_REGION_ATTRIBUTE_KEYS
+    });
+  } else if (useLocalBuild) {
     buildPmtilesLocal(options);
   } else {
     const container = options.planetilerContainer || DEFAULT_PLANETILER_CONTAINER;
@@ -289,17 +272,21 @@ function main() {
 
   cleanupJournal(options.output);
 
-  const mode = useLocalBuild ? 'local-planetiler' : 'container-planetiler';
+  const build = {
+    engine,
+    contract: ADMIN_PMTILES_CONTRACT,
+    layer: options.layer,
+    minZoom: options.minZoom,
+    maxZoom: options.maxZoom,
+    planetilerBin: engine === 'planetiler' && useLocalBuild ? options.planetilerBin : null,
+    planetilerContainer: useLocalBuild ? null : options.planetilerContainer,
+    mode: `${useLocalBuild ? 'local' : 'container'}-${engine}`
+  };
   writeMetadata({
     input: options.input,
     output: options.output,
     metadataOutput: options.metadataOutput,
-    layer: options.layer,
-    minZoom: options.minZoom,
-    maxZoom: options.maxZoom,
-    planetilerBin: useLocalBuild ? options.planetilerBin : null,
-    planetilerContainer: useLocalBuild ? null : options.planetilerContainer,
-    mode
+    ...build
   });
 
   const sizeBytes = Number(fs.statSync(options.output).size || 0);
@@ -308,19 +295,18 @@ function main() {
       output: toRepoRelative(options.output),
       metadataOutput: toRepoRelative(options.metadataOutput),
       sizeBytes,
-      layer: options.layer,
-      minZoom: options.minZoom,
-      maxZoom: options.maxZoom,
-      planetilerBin: useLocalBuild ? options.planetilerBin : null,
-      planetilerContainer: useLocalBuild ? null : options.planetilerContainer,
-      mode
+      ...build
     })
   );
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(String(error?.message || error));
-  process.exit(1);
+module.exports = { ADMIN_PMTILES_CONTRACT };
+
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(String(error?.message || error));
+    process.exit(1);
+  }
 }

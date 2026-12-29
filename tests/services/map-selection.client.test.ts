@@ -123,6 +123,85 @@ test('getVisibleSelectionFilter respects visible base and part geometry when bui
   );
 });
 
+test('hover and click prefer the topmost fill under the pointer over an adjacent outline', async () => {
+  const { createMapSelectionController } = await loadMapSelectionController();
+  const outline = { layer: { id: 'region-buildings-7-line', type: 'line' }, properties: { osm_key: 'way/11' } };
+  const part = {
+    layer: { id: 'region-buildings-7-part-fill', type: 'fill' },
+    properties: { osm_key: 'way/42', feature_kind: 'building_part' }
+  };
+  const behind = { layer: { id: 'region-buildings-7-fill', type: 'fill' }, properties: { osm_key: 'way/99' } };
+  const filters = [];
+  const dispatches = [];
+  const canvas = { style: { cursor: '' } };
+  let queries = 0;
+  const map = {
+    getLayer: (id) => ({ id }),
+    getCanvas: () => canvas,
+    queryRenderedFeatures(geometry, { layers }) {
+      queries += 1;
+      assert.deepEqual(geometry, [15.25, 20.5]);
+      assert.ok(layers.includes(part.layer.id));
+      return [outline, part, behind];
+    },
+    setFilter(layer, filter) {
+      if (layer === 'region-buildings-7-hover-fill') filters.push(filter);
+    }
+  };
+  const controller = createMapSelectionController({
+    getMap: () => map,
+    getActiveRegions: () => [{ id: 7 }],
+    dispatchBuildingClick: (payload) => dispatches.push(payload)
+  });
+  const event = { point: { x: 15.25, y: 20.5 } };
+  controller.handleMapPointerMove(event);
+  controller.handleMapBuildingClick(event);
+
+  assert.equal(queries, 2);
+  assert.equal(canvas.style.cursor, 'pointer');
+  assert.deepEqual(filters, [['==', ['get', 'osm_key'], 'way/42']]);
+  assert.equal(dispatches.length, 1);
+  assert.equal(dispatches[0].feature, part);
+  assert.equal(dispatches[0].featureKind, 'building_part');
+});
+
+test('only a search marker or cluster at the pointer takes precedence over buildings', async () => {
+  const { createMapSelectionController } = await loadMapSelectionController();
+  const searchLayers = ['search-results-points-layer', 'search-results-clusters-layer'];
+  const canvas = { style: { cursor: '' } };
+  const hoverFilters = [];
+  const dispatches = [];
+  const map = {
+    getLayer: (id) => ({ id }),
+    getCanvas: () => canvas,
+    queryRenderedFeatures(geometry, { layers }) {
+      assert.ok(searchLayers.every((id) => layers.includes(id)));
+      const [x, y] = geometry;
+      assert.equal(y, 10);
+      const building = {
+        layer: { id: 'overpass-buildings-source-line', type: 'line' },
+        properties: { osm_key: 'way/13' }
+      };
+      return x === 0 ? [building] : [building, { layer: { id: searchLayers[x - 1] } }];
+    },
+    setFilter(layer, filter) {
+      if (layer === 'overpass-buildings-source-hover-line') hoverFilters.push(filter);
+    }
+  };
+  const controller = createMapSelectionController({
+    getMap: () => map,
+    dispatchBuildingClick: (payload) => dispatches.push(payload)
+  });
+  for (const x of [0, 1, 2]) {
+    const event = { point: { x, y: 10 } };
+    controller.handleMapPointerMove(event);
+    controller.handleMapBuildingClick(event);
+    assert.equal(canvas.style.cursor, 'pointer');
+  }
+  assert.deepEqual(dispatches.map((item) => item.osmId), [13]);
+  assert.deepEqual(hoverFilters, [['==', ['get', 'osm_key'], 'way/13'], ['==', ['id'], -1]]);
+});
+
 test('createMapSelectionController queries part layers in the buffered building hit test', async () => {
   const { createMapSelectionController } = await loadMapSelectionController();
   const queriedCalls = [];
@@ -136,7 +215,7 @@ test('createMapSelectionController queries part layers in the buffered building 
         geometry,
         layers: [...(options.layers || [])]
       });
-      if ((options.layers || []).length === 2) {
+      if (typeof geometry[0] === 'number') {
         return [];
       }
       return [
@@ -173,13 +252,14 @@ test('createMapSelectionController queries part layers in the buffered building 
   });
 
   assert.equal(queriedCalls.length, 2);
-  assert.deepEqual(queriedCalls[0].geometry, { x: 15, y: 20 });
+  assert.deepEqual(queriedCalls[0].geometry, [15, 20]);
   assert.deepEqual(queriedCalls[1].geometry, [
     [11, 16],
     [19, 24]
   ]);
   assert.ok(queriedCalls[1].layers.includes('region-buildings-7-part-fill'));
   assert.ok(queriedCalls[1].layers.includes('region-buildings-7-part-line'));
+  assert.ok(!queriedCalls[1].layers.some((id) => id.startsWith('search-results-')));
   assert.equal(dispatches.length, 1);
   assert.equal(dispatches[0].osmType, 'way');
   assert.equal(dispatches[0].osmId, 42);
@@ -203,7 +283,7 @@ test('createMapSelectionController applies hover filters and cursor for buffered
         geometry,
         layers: [...(options.layers || [])]
       });
-      if ((options.layers || []).length === 2) {
+      if (typeof geometry[0] === 'number') {
         return [];
       }
       return [
@@ -243,7 +323,7 @@ test('createMapSelectionController applies hover filters and cursor for buffered
   });
 
   assert.equal(queriedCalls.length, 2);
-  assert.deepEqual(queriedCalls[0].geometry, { x: 30, y: 40 });
+  assert.deepEqual(queriedCalls[0].geometry, [30, 40]);
   assert.deepEqual(queriedCalls[1].geometry, [
     [26, 36],
     [34, 44]
@@ -321,18 +401,16 @@ test('createMapSelectionController queries only extrusion layers in 3d mode', as
         geometry,
         layers: [...(options.layers || [])]
       });
-      if ((options.layers || []).length === 2) {
-        return [];
-      }
       return [
         {
           id: 248,
-          layer: { id: 'region-buildings-7-part-extrusion' },
+          layer: { id: 'region-buildings-7-part-extrusion', type: 'fill-extrusion' },
           properties: {
             osm_type: 'way',
             osm_id: 42
           }
-        }
+        },
+        { layer: { id: 'region-buildings-7-extrusion', type: 'fill-extrusion' }, properties: { osm_key: 'way/7' } }
       ];
     },
     setFilter() {},
@@ -358,8 +436,11 @@ test('createMapSelectionController queries only extrusion layers in 3d mode', as
     lngLat: { lng: 37.5, lat: 55.7 }
   });
 
-  assert.equal(queriedCalls.length, 2);
-  assert.deepEqual(queriedCalls[1].layers, [
+  assert.equal(queriedCalls.length, 1);
+  assert.deepEqual(queriedCalls[0].geometry, [15, 20]);
+  assert.deepEqual(queriedCalls[0].layers, [
+    'search-results-clusters-layer',
+    'search-results-points-layer',
     'region-buildings-7-extrusion',
     'overpass-buildings-source-extrusion',
     'region-buildings-7-part-extrusion',
@@ -590,7 +671,9 @@ test('createMapSelectionController ignores missing overpass layers during hover 
     });
   });
 
-  assert.equal(queriedCalls.length, 1);
+  assert.equal(queriedCalls.length, 2);
+  assert.deepEqual(queriedCalls[0].geometry, [30, 40]);
+  assert.deepEqual(queriedCalls[1].layers, queriedCalls[0].layers);
   assert.deepEqual(queriedCalls[0].layers, [
     'region-buildings-7-extrusion',
     'region-buildings-7-line',

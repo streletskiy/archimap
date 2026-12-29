@@ -3,7 +3,7 @@ import { explicitBuildingHeight } from './building-height';
 
 // maplibre-landmarks FLOOR_M. Its num_floors input accepts fractional storeys.
 // Keep the WebGL library lazy and out of server-side tile generation.
-const LANDMARKS_FLOOR_M = 3;
+export const LANDMARKS_FLOOR_M = 3;
 
 export const BUILDING_FILLS = { light: '#d3d3d1', dark: '#64748b' } as const;
 
@@ -26,13 +26,14 @@ type Appearance = Partial<Record<keyof typeof APPEARANCE_FIELDS, string | number
 
 // Exclude unsupported shapes from the mesh source so their flat top can
 // still use a tagged roof colour. Keep both OSM and Overture spellings.
-const shapes = new Set([
+export const BUILDING_ROOF_SHAPES = Object.freeze([
   'gabled', 'saltbox', 'hipped', 'half_hipped', 'side_hipped', 'side_half_hipped',
   'hipped_and_gabled', 'gambrel', 'mansard', 'skillion', 'round', 'bellcast_gable',
   'butterfly', 'crosspitched', 'sawtooth', 'pyramidal', 'cone', 'dome', 'onion',
   'double_saltbox', 'quadruple_saltbox', 'gabled_height_moved', 'gabled_irregular',
   'pitched', 'lean_to', 'monopitch', 'shed', 'pyramid', 'spherical'
 ]);
+const shapes = new Set(BUILDING_ROOF_SHAPES);
 
 function color(value: unknown) {
   const text = String(value ?? '').trim().toLowerCase();

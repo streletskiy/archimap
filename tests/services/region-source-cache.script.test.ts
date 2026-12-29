@@ -196,6 +196,149 @@ test('caller cancellation aborts replication requests without starting a full fa
   } finally { f.close(); }
 });
 
+test('replication preserves exact gzip and skips native startup for small or known medium diffs', async () => {
+  for (const { size, declared, native } of [
+    { size: 1, declared: false, native: true },
+    { size: 174000, declared: true, native: true },
+    { size: 700000, declared: true, native: false }
+  ]) {
+    const f = fixture();
+    try {
+      const first = await prepareManagedRegionSource(f.options);
+      f.state.latest = 11;
+      const payload = zlib.gzipSync(`<osmChange>${' '.repeat(size)}</osmChange>`, { level: 0 });
+      if (native) f.options.env.ARCHIMAP_GEO_BIN = path.join(f.workspace, 'must-not-run');
+      const fetch = f.options.fetchImpl;
+      f.options.fetchImpl = async url => String(url).endsWith('.osc.gz') ? new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(payload.subarray(0, 1));
+          for (let offset = 1; offset < payload.length; offset += 997) {
+            controller.enqueue(payload.subarray(offset, offset + 997));
+          }
+          controller.close();
+        }
+      }), declared ? { headers: { 'content-length': String(payload.length) } } : {}) : fetch(url);
+      const apply = f.options.osmiumTools.applyReplicationChanges;
+      f.options.osmiumTools.applyReplicationChanges = async options => {
+        assert.deepEqual(fs.readFileSync(options.changePaths[0]), payload);
+        return apply(options);
+      };
+      const result = await prepareManagedRegionSource({ ...f.options, previousSnapshot: first.sourceSnapshot });
+      assert.equal(result.sourceMode, 'incremental');
+      assert.equal(result.buildingInputUnchanged === true, size === 1);
+      assert.equal(result.downloadBytes, 2 * Buffer.byteLength(stateText(11)) + payload.length);
+      assert.equal(f.counters.apply, 1);
+    } finally { f.close(); }
+  }
+});
+
+test('streaming failures stop the partial batch without replacing a newer committed source', async () => {
+  const gzip = zlib.gzipSync('<osmChange>' + ' '.repeat(50000) + '</osmChange>');
+  const corrupt = Buffer.from(gzip);
+  corrupt[corrupt.length - 8] ^= 0x80;
+  for (const [payload, env, expected] of [
+    [gzip, { REGION_SYNC_MAX_DIFF_BYTES: '512' }, /decoded response exceeds size limit/],
+    [gzip, { REGION_SYNC_MAX_DIFF_TOTAL_BYTES: String(gzip.length - 1) }, /batch exceeds size limit/],
+    [gzip, { REGION_SYNC_MAX_DIFF_BYTES: String(gzip.length - 1) }, /response exceeds size limit/],
+    [corrupt, {}, /incorrect data check/],
+    [gzip.subarray(0, -3), {}, /unexpected end/],
+    [zlib.gzipSync('<osmChange>' + ' '.repeat(16370) + '<!DOCTYPE x></osmChange>'), {}, /Invalid OSM change/]
+  ] as const) {
+    const f = fixture();
+    try {
+      const first = await prepareManagedRegionSource(f.options);
+      const previous = fs.readFileSync(first.pbfPath);
+      f.state.latest = 11;
+      f.state.fullSequence = 9;
+      const fetch = f.options.fetchImpl;
+      f.options.fetchImpl = async url => String(url).endsWith('.osc.gz')
+        ? new Response(payload, { headers: { 'content-length': '1' } }) : fetch(url);
+      await assert.rejects(prepareManagedRegionSource({ ...f.options, previousSnapshot: first.sourceSnapshot, env }), expected);
+      assert.equal(f.counters.apply, 0);
+      assert.equal(f.counters.full, 2);
+      assert.deepEqual(fs.readFileSync(first.pbfPath), previous);
+      assert.ok(!fs.readdirSync(f.workspace).some(name => name.startsWith('diffs-')));
+    } finally { f.close(); }
+  }
+});
+
+test('a concurrent compressed-byte limit cancels stalled siblings and prevents scheduling more diffs', { timeout: 5000 }, async () => {
+  const f = fixture();
+  try {
+    const first = await prepareManagedRegionSource(f.options);
+    f.state.latest = 25;
+    f.state.fullSequence = 25;
+    const fetch = f.options.fetchImpl;
+    const gzip = zlib.gzipSync('<osmChange/>');
+    let active = 0, stopped = 0;
+    f.options.fetchImpl = async url => {
+      if (!String(url).endsWith('.osc.gz')) return fetch(url);
+      return new Response(new ReadableStream({
+        start(controller) {
+          active++;
+          controller.enqueue(gzip.subarray(0, 10));
+        },
+        cancel() { stopped++; }
+      }));
+    };
+    const env = { REGION_SYNC_MAX_DIFF_TOTAL_BYTES: '79', REGION_SYNC_DIFF_CONCURRENCY: '100' };
+    const result = await prepareManagedRegionSource({ ...f.options, previousSnapshot: first.sourceSnapshot, env });
+    assert.equal(result.sourceMode, 'full');
+    assert.equal(active, 8);
+    assert.equal(stopped, 8);
+    assert.equal(f.counters.apply, 0);
+    assert.ok(!fs.readdirSync(f.workspace).some(name => name.startsWith('diffs-')));
+  } finally { f.close(); }
+});
+
+test('caller cancellation interrupts a stalled response body before fallback or publication', { timeout: 5000 }, async () => {
+  const f = fixture();
+  try {
+    const first = await prepareManagedRegionSource(f.options);
+    const cancel = new AbortController();
+    let stopped = false;
+    f.state.latest = 11;
+    const fetch = f.options.fetchImpl;
+    f.options.fetchImpl = async url => String(url).endsWith('.osc.gz') ? new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Uint8Array.from([0x1f, 0x8b]));
+        setTimeout(() => cancel.abort(new Error('interrupted body')), 25);
+      },
+      cancel() { stopped = true; }
+    })) : fetch(url);
+    await assert.rejects(prepareManagedRegionSource({
+      ...f.options, previousSnapshot: first.sourceSnapshot, signal: cancel.signal
+    }), /interrupted body/);
+    assert.equal(stopped, true);
+    assert.equal(f.counters.full, 1);
+    assert.equal(f.counters.apply, 0);
+    assert.ok(!fs.readdirSync(f.workspace).some(name => name.startsWith('diffs-')));
+  } finally { f.close(); }
+});
+
+test('a configured validator startup failure cancels an unfinished large response before the full fallback', { timeout: 5000 }, async () => {
+  const f = fixture();
+  try {
+    const first = await prepareManagedRegionSource(f.options);
+    f.state.latest = f.state.fullSequence = 11;
+    const fetch = f.options.fetchImpl;
+    let stopped = false;
+    const payload = zlib.gzipSync('<osmChange>' + ' '.repeat(700000) + '</osmChange>', { level: 0 });
+    f.options.fetchImpl = async url => String(url).endsWith('.osc.gz') ? new Response(new ReadableStream({
+      start(controller) { controller.enqueue(payload.subarray(0, 600000)); },
+      cancel() { stopped = true; }
+    })) : fetch(url);
+    const next = await prepareManagedRegionSource({
+      ...f.options, previousSnapshot: first.sourceSnapshot,
+      env: { ARCHIMAP_GEO_BIN: path.join(f.workspace, 'missing-executable') }
+    });
+    assert.equal(stopped, true);
+    assert.equal(next.sourceMode, 'full');
+    assert.equal(f.counters.apply, 0);
+    assert.ok(!fs.readdirSync(f.workspace).some(name => name.startsWith('diffs-')));
+  } finally { f.close(); }
+});
+
 test('sources without replication use a GET-bound strong ETag and stream a changed response only once', async () => {
   const f = fixture();
   try {

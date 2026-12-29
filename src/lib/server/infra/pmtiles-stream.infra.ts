@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const { createWeakEtag, isResourceNotModified, toHttpDate } = require('./http-cache.infra');
 
 function parseRangeHeader(rangeHeader, totalSize) {
@@ -36,6 +37,22 @@ function buildPmtilesEtag(stat) {
   return createWeakEtag(Buffer.from(fingerprint, 'utf8'));
 }
 
+// Only the local proxy can resolve these internal URIs. The application still
+// selects the current slug or legacy archive and handles conditional requests.
+function nginxArchiveUri(req, pmtilesPath, dataDir, env = process.env) {
+  if (env.PMTILES_NGINX !== 'true' || !dataDir || req.method !== 'GET' ||
+      req.headers['x-archimap-nginx'] !== '1' || Object.keys(req.headers).some(key => key.startsWith('if-'))) {
+    return null;
+  }
+  // nginx rejects oversized integers before clamping them. Preserve the
+  // existing suffix and open-ended range semantics in Node for those requests.
+  if (/\d{19}/.test(req.headers.range || '')) return null;
+  const relative = path.relative(dataDir, pmtilesPath).split(path.sep).join('/');
+  if (relative !== 'cache/admin-regions.pmtiles' &&
+      !/^regions\/buildings-region-[a-z0-9_-]{1,80}\.pmtiles$/.test(relative)) return null;
+  return '/_archimap/' + relative;
+}
+
 function sendPmtiles(req, res, pmtilesPath, options: LooseRecord = {}) {
   let stat;
   try {
@@ -63,7 +80,9 @@ function sendPmtiles(req, res, pmtilesPath, options: LooseRecord = {}) {
   const etag = buildPmtilesEtag(stat);
 
   res.setHeader('Content-Type', 'application/octet-stream');
-  res.setHeader('Accept-Ranges', 'bytes');
+  const internalUri = nginxArchiveUri(req, pmtilesPath, options.dataDir, options.env);
+  // nginx adds this header itself for a full static-file response.
+  if (!internalUri || req.headers.range) res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', cacheControl);
   res.setHeader('ETag', etag);
   if (lastModified) res.setHeader('Last-Modified', lastModified);
@@ -78,6 +97,12 @@ function sendPmtiles(req, res, pmtilesPath, options: LooseRecord = {}) {
   if (rangeHeader && !parsedRange) {
     res.setHeader('Content-Range', `bytes */${total}`);
     return res.status(416).end();
+  }
+
+  if (internalUri) {
+    // nginx reads the original Range header and computes lengths on the open file.
+    res.setHeader('X-Accel-Redirect', internalUri);
+    return res.status(200).end();
   }
 
   const start = parsedRange ? parsedRange.start : 0;
@@ -108,6 +133,7 @@ function sendPmtiles(req, res, pmtilesPath, options: LooseRecord = {}) {
 }
 
 module.exports = {
+  nginxArchiveUri,
   parseRangeHeader,
   sendPmtiles
 };

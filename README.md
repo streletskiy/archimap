@@ -19,7 +19,7 @@ Archimap is a self-hosted platform for architectural mapping and building analys
 - Frontend and public runtime: SvelteKit
 - Map rendering: MapLibre + PMTiles
 - Managed region sync + runtime data path: PostgreSQL + PostGIS
-- PMTiles build chain: `planetiler`
+- PMTiles generation with Manby in the sync worker
 - Sessions: Redis optional
 - UI layer: Tailwind CSS v4 + shadcn-svelte + Bits UI
 
@@ -65,7 +65,9 @@ Managed region sync architecture in this repository is:
 - Curated extract catalog from repository-managed manifest/admin map data.
 - Aria2-backed PBF download from known upstream URLs, with live progress in the sync console and admin status card.
 - `osm2pgsql` flex import into PostgreSQL staging, then controlled merge into canonical tables.
-- `planetiler` as the only PMTiles build engine.
+- The worker streams regional features to NDJSON and runs the bundled Manby binary. The same engine builds administrative boundaries. Planetiler remains available through the [rollback procedure](docs/runbook.md#switching-the-pmtiles-engine).
+
+For a single small VPS see [the low-memory Compose configuration and measurements](docs/performance/low-memory.md) and [the optional local nginx service for PMTiles ranges](docs/performance/low-memory.md#local-nginx-for-pmtiles).
 
 ### Basemap provider
 

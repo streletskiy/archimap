@@ -24,7 +24,7 @@ Detailed managed OSM import reference: [OSM Import Pipeline](osm-import-pipeline
    - `osm2pgsql-import.ts`: `osm2pgsql` flex import into per-run PostgreSQL staging schema
    - `import-applier.ts`: transactional merge/apply from staging into canonical tables + protected PMTiles swap
    - `region-db.ts`: region config loading + current-members export, including direct GeoJSON feature streaming for `--pmtiles-only`
-   - `pmtiles-builder.ts`: `planetiler` build wrapper for the region NDJSON export
+   - `pmtiles-builder.ts` builds MVT archives from regional NDJSON using Manby by default or Planetiler when explicitly selected
 5. The region sync script runs the full OSM import pipeline described in [OSM Import Pipeline](osm-import-pipeline.md):
    - curated manifest validation and aria2-backed PBF download from the stored upstream URL
    - `osm2pgsql` flex import into PostgreSQL staging

@@ -32,7 +32,7 @@ function signalProcessTree(child, signal = 'SIGTERM', log = console, options: Lo
     try {
       // The managed sync child is spawned detached on POSIX, making it the
       // leader of its own process group. Signalling `-pid` stops the whole
-      // group, including `osm2pgsql`, `planetiler`, and any other sync subprocesses.
+      // group, including osm2pgsql, the native exporter and the PMTiles builder.
       killRef(-child.pid, signal);
       return true;
     } catch {
@@ -55,7 +55,7 @@ function initManagedSyncWorkers(options: LooseRecord = {}) {
     processExecPath,
     syncRegionScriptPath,
     cwd,
-    env,
+    env = process.env,
     dataSettingsService,
     isShuttingDown,
     onSyncSuccess,
@@ -529,7 +529,9 @@ function initManagedSyncWorkers(options: LooseRecord = {}) {
         ? summary.sourceDataUpdatedAt
         : await waitForSourceDataUpdatedAt();
       if (summary.pmtilesBuildMode) {
-        log.log(`[region-sync:${region.id}] tiles=${summary.pmtilesBuildMode} dirty=${summary.pmtilesDirtyTileCount || 0}` +
+        log.log(`[region-sync:${region.id}] tiles=${summary.pmtilesBuildMode}` +
+          (summary.pmtilesBuildEngine ? ` engine=${summary.pmtilesBuildEngine}` : '') +
+          ` dirty=${summary.pmtilesDirtyTileCount || 0}` +
           (summary.pmtilesBuildReason ? ` reason=${summary.pmtilesBuildReason}` : ''));
       }
       await finalizeRun(run.id, {

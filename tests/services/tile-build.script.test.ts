@@ -17,13 +17,13 @@ function fixture() {
   const stat = fs.statSync(archivePath);
   const state = { data_revision: '2', published_revision: '1', full_rebuild_required: false,
     dirty_bounds: [{ west: 44, east: 44.001, south: 56, north: 56.001 }],
-    published_signature: buildRegionTileSignature(region), published_archive_bytes: stat.size,
+    published_signature: buildRegionTileSignature(region, undefined, env), published_archive_bytes: stat.size,
     published_archive_mtime_ms: stat.mtimeMs };
   const calls = [];
   const dependencies: LooseRecord = {
     readState: async () => state,
     exportFeatures: async options => { calls.push(['export', options]); return { importedFeatureCount: 5, bounds: 'subset', regionBounds: 'whole' }; },
-    build: async options => { calls.push(['build', options]); return { engine: 'planetiler', mode: 'single' }; },
+    build: async options => { calls.push(['build', options]); return { engine: options.env.PMTILES_ENGINE || 'manby', mode: 'single' }; },
     patch: async options => { calls.push(['patch', options]); return { retainedTileCount: 100, replacedTileCount: 4 }; },
     publish: async options => { calls.push(['publish', options]); }
   };
@@ -36,6 +36,7 @@ test('partial builds use complete buffered tile windows and publish against the 
   try {
     const result = await buildRegionTiles(f.options);
     assert.equal(result.buildResult.mode, 'incremental');
+    assert.equal(result.buildResult.engine, 'manby');
     assert.equal(result.bounds, 'whole');
     assert.deepEqual(f.calls.map(c => c[0]), ['export', 'build', 'patch', 'publish']);
     assert.ok(f.calls[0][1].tileWindows.length > 0);
@@ -49,7 +50,7 @@ test('partial builds use complete buffered tile windows and publish against the 
   } finally { fs.rmSync(f.workspace, { recursive: true, force: true }); }
 });
 
-test('empty subset deletes dirty tiles without running Planetiler', async () => {
+test('empty subset deletes dirty tiles without running a PMTiles builder', async () => {
   const f = fixture();
   try {
     f.dependencies.exportFeatures = async () => ({ importedFeatureCount: 0, regionBounds: null });
@@ -106,10 +107,42 @@ test('forced rebuild and changed render contract cannot reuse a partial base', a
     assert.equal(f.calls[0][1].tileWindows, null);
     f.calls.length = 0;
     f.state.published_signature = 'outdated';
+    f.options.env.PMTILES_ENGINE = 'planetiler';
     f.options.env.REGION_SYNC_PLANETILER_LOCAL_IO = 'false';
     assert.equal((await buildRegionTiles(f.options)).buildResult.mode, 'single');
     assert.equal(f.calls[0][1].tileWindows, null);
     assert.equal(path.dirname(f.calls[0][1].outputPath), f.workspace);
     assert.equal(f.calls[1][1].sharedTileInput, false);
+  } finally { fs.rmSync(f.workspace, { recursive: true, force: true }); }
+});
+
+test('engine changes invalidate both unchanged and incremental archives while preserving export settings', async () => {
+  const f = fixture();
+  try {
+    f.state.data_revision = f.state.published_revision;
+    const unchanged = await buildRegionTiles(f.options);
+    assert.equal(unchanged.buildResult.mode, 'unchanged');
+    assert.equal(unchanged.buildResult.engine, 'manby');
+    assert.deepEqual(f.calls, []);
+
+    f.options.env.PMTILES_ENGINE = 'planetiler';
+    const rollback = await buildRegionTiles(f.options);
+    assert.equal(rollback.buildResult.engine, 'planetiler');
+    assert.equal(rollback.buildResult.mode, 'single');
+    assert.equal(f.calls[0][1].tileWindows, null);
+    assert.notEqual(f.calls[2][1].signature, f.state.published_signature);
+
+    f.state.published_signature = f.calls[2][1].signature;
+    f.state.data_revision = '3';
+    f.calls.length = 0;
+    f.options.env.PMTILES_ENGINE = 'manby';
+    f.options.env.REGION_SYNC_PLANETILER_LOCAL_IO = 'false';
+    const result = await buildRegionTiles(f.options);
+    assert.equal(result.buildResult.mode, 'single');
+    assert.equal(result.buildResult.engine, 'manby');
+    assert.deepEqual(f.calls.map(c => c[0]), ['export', 'build', 'publish']);
+    assert.equal(f.calls[0][1].tileWindows, null);
+    assert.equal(f.calls[0][1].env, f.options.env);
+    assert.equal(f.calls[1][1].sharedTileInput, true);
   } finally { fs.rmSync(f.workspace, { recursive: true, force: true }); }
 });

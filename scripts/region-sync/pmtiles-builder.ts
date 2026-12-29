@@ -8,6 +8,7 @@ const {
   writeStreamLine
 } = require('./common');
 const { expandRowsWithBuildingRemainders } = require('./building-remainder');
+const { resolvePmtilesEngine, runManbyBuild } = require('./manby');
 const { runPlanetilerBuild } = require('./planetiler');
 const { APPEARANCE_FIELDS } = require('../../src/lib/shared/building-appearance');
 
@@ -117,22 +118,6 @@ async function summarizeImportRows(importPath, options: LooseRecord = {}) {
   };
 }
 
-function runPlanetilerForRegion({ region, inputPath, outputPath, env, sharedTileInput, spawnSyncRef }: LooseRecord) {
-  return runPlanetilerBuild({
-    inputPath,
-    outputPath,
-    schemaName: `ArchiMap ${String(region?.slug || region?.name || 'region').trim() || 'region'} PMTiles`,
-    layer: String(region?.sourceLayer || 'buildings'),
-    minZoom: Number(region?.pmtilesMinZoom || 13),
-    maxZoom: Number(region?.pmtilesMaxZoom || 16),
-    attributeKeys: REGION_PMTILES_ATTRIBUTE_KEYS,
-    includeFeatureId: true,
-    sharedTileInput,
-    spawnSyncRef,
-    env
-  });
-}
-
 async function buildPmtilesFromGeojson({
   region,
   geojsonPath,
@@ -142,29 +127,44 @@ async function buildPmtilesFromGeojson({
   spawnSyncRef,
   env = process.env
 }: LooseRecord) {
+  const engine = resolvePmtilesEngine(env);
   if (typeof onShardProgress === 'function') {
     try {
       onShardProgress({
         stage: 'build',
         progress: null,
-        detail: 'planetiler (single pass)'
+        detail: `${engine} (single pass)`
       });
     } catch {
       // progress reporting must never break the build
     }
   }
 
-  runPlanetilerForRegion({
-    region,
+  const options = {
     inputPath: geojsonPath,
     outputPath,
-    sharedTileInput,
+    schemaName: `ArchiMap ${String(region?.slug || region?.name || 'region').trim() || 'region'} PMTiles`,
+    layer: String(region?.sourceLayer || 'buildings'),
+    minZoom: Number(region?.pmtilesMinZoom || 13),
+    maxZoom: Number(region?.pmtilesMaxZoom || 16),
+    attributeKeys: REGION_PMTILES_ATTRIBUTE_KEYS,
     spawnSyncRef,
     env
-  });
+  };
+  if (engine === 'manby') {
+    // Preserve narrow facade parts on the zoom level used for overzooming.
+    // Manby uses a 32-bit world grid, so reserve the requested zoom bits.
+    runManbyBuild({ ...options, fullDetail: options.maxZoom <= 19 ? 13 : undefined });
+  } else {
+    runPlanetilerBuild({
+      ...options,
+      includeFeatureId: true,
+      sharedTileInput
+    });
+  }
 
   return {
-    engine: 'planetiler',
+    engine,
     mode: 'single',
     shardCount: 1,
     reusedShardCount: 0,

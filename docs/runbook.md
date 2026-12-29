@@ -17,7 +17,7 @@ For the first deployment of 0.11.0, complete the [database upgrade](#upgrading-t
    - `docker compose stop archimap sync-worker`
    - `docker compose up -d --no-deps --no-build --pull never sync-worker archimap`
    - Both services use `ARCHIMAP_IMAGE`; updating only the web service leaves regional jobs running the previous import/build code.
-   - Keep the PostgreSQL, Redis, Planetiler and osm2pgsql containers and their volumes unchanged.
+   - Keep PostgreSQL, Redis, osm2pgsql and their volumes unchanged. Check the [engine migration steps](#switching-the-pmtiles-engine) when upgrading from a stack with a Planetiler sidecar.
    - `docker-compose.yml` sets `pull_policy: never` for the app service, so Compose will not auto-pull the image for you at this step.
    - Pending PostgreSQL migrations are applied automatically by the app container during startup.
    - Do not bind-mount local `./db` over `/app/db`; the image already contains the migration SQL.
@@ -38,9 +38,16 @@ Existing regional sources have no reusable cache/replication anchor, and old map
 
 Migration 036 changes `building_search_source.search_tsv` from a generated column to an explicitly maintained projection. The 0.9.2 search writers omit that column, so an image-only rollback would leave new or updated search vectors missing or stale. A rollback requires a tested search-schema compatibility procedure or a deliberately chosen database recovery point. Do not automatically restore an older database over newer user writes, and do not claim that retaining the old image alone provides a complete rollback.
 
-### Upgrading to 0.10.3
+## Switching the PMTiles engine
 
-Apply the `tile-inputs` volume and sync-worker environment setting from `docker-compose.yml`. Recreate the Planetiler service with its current image so it sees the read-only input mount, then start the sync worker and web service with the new Archimap image. Keep the published archive directory on the existing data mount. The regional build signature changes, so each archive receives one full rebuild on its next refresh.
+The default stack runs Manby inside `sync-worker`. Keep the `tile-inputs` volume for export and scratch files. Keep `./data` mounted for the current publications and allow disk space for a new archive alongside each one being rebuilt.
+
+1. Let active region jobs finish. Deploy the new Compose file and matching application images. Set `PMTILES_ENGINE=manby` in `.env` or leave the setting unset. Remove `planetiler` from `COMPOSE_PROFILES` while preserving other profiles. Validate with `docker compose config --quiet`.
+2. Recreate the worker and web service. Check `docker compose exec sync-worker manby --version` and `/readyz`. An existing Planetiler container can remain running after a profile change. Once the new worker is healthy, stop the unused sidecar with `docker compose --profile planetiler stop planetiler`.
+3. Keep the published region archives in place. The next sync or tile refresh of each region detects the changed signature and rebuilds that region in full. A restart alone does not queue the entire catalog. To migrate a chosen region sooner, run `docker compose exec sync-worker node --import tsx scripts/sync-osm-region.ts --region-id=<id> --pmtiles-only` with the actual numeric ID while the queue is idle. Check the engine in the build summary and a PMTiles byte-range response. Later updates can reuse or patch compatible archives.
+4. Check the worker startup log for administrative regions. In `auto` mode, missing engine or schema metadata triggers a fresh build of the shared `data/cache/admin-regions.pmtiles`. Failed builds keep the previous archive. The bundled copy remains available as a fallback.
+
+To roll back tile generation, wait for the queue to drain. Set `PMTILES_ENGINE=planetiler` and enable `COMPOSE_PROFILES=planetiler` in `.env`. Allow for the separate Java container and its memory ceiling. Start it with `docker compose --profile planetiler up -d planetiler`, then recreate the worker with `docker compose up -d --no-deps --force-recreate sync-worker`. Verify `docker compose exec planetiler java -version` and the next build summary. The profile starts the service and `PMTILES_ENGINE` selects it. Native deployments can use `PLANETILER_BIN` with the same engine setting. The next refresh of a Manby archive performs a full build. The exporter is configured separately via [`ARCHIMAP_GEO_BIN`](dev/env.md).
 
 ## Windows startup and recovery
 
@@ -51,7 +58,7 @@ retries if Docker or the application is not ready. The task executes
 in the same directory. Docker itself must have its own boot startup configured.
 
 The recovery script starts the existing Compose project without building or pulling
-images and checks `/readyz`. All six containers use `restart: unless-stopped`.
+images and checks `/readyz`. All managed services use `restart: unless-stopped`.
 For planned downtime, disable the scheduled task before stopping the stack, then
 enable it again afterwards. Inspect `Get-ScheduledTaskInfo -TaskName 'Archimap Startup and Recovery'` and verify `LastTaskResult` is zero after a manual task run.
 
@@ -92,9 +99,9 @@ Push individual tags on the verified commit. Each tag builds the corresponding i
 - `postgres-19.0-r1` for `POSTGRES_IMAGE`
 - `redis-8.12.2-r1` for `REDIS_IMAGE`
 - `osm2pgsql-2.3.1-r1` for `OSM2PGSQL_IMAGE`
-- `planetiler-0.12.0-r1` for `PLANETILER_IMAGE`
+- `planetiler-0.12.0-r1` for the optional `PLANETILER_IMAGE`
 
-Pin the published digests. With an idle region queue, verify the osm2pgsql flex import and the real Planetiler tile integration test. Check that the worker is healthy and the published PMTiles archive serves range requests after cutover.
+Pin the published digests. With an idle region queue, verify the osm2pgsql flex import and run `MANBY_BIN=/usr/local/bin/manby node --import tsx --test tests/integration/manby.integration.test.ts` in a Linux checkout with dependencies and Manby installed. Test the Planetiler integration separately when publishing that profile. Check worker health and PMTiles range responses after cutover.
 
 ## Manual Docker release fallback
 
@@ -199,8 +206,8 @@ history retention, see [Performance and reliability operations](dev/performance-
 - Check PostgreSQL/PostGIS connectivity (`DATABASE_URL`, `DB_PROVIDER=postgres`).
 - Verify `aria2c` is available in the runtime image or `ARIA2_BIN` points to it.
 - Managed sync does not silently downgrade to streamed fetch in production unless `REGION_SYNC_ALLOW_FETCH_FALLBACK=true` is set intentionally.
-- Verify `osm2pgsql` is available in the container/runtime image.
-- If the failure is in the archive build stage, verify `planetiler` / `PLANETILER_BIN`.
+- Verify the configured `osm2pgsql` service or native executable is available to the worker.
+- For archive failures, verify `docker compose exec sync-worker manby --version`, scratch space and the worker memory ceiling. For a configured [Planetiler rollback](#switching-the-pmtiles-engine), check the sidecar or native `PLANETILER_BIN`.
 - Managed source replication uses native `osmium`, included in the release application image; verify `osmium --version` inside `archimap-sync-worker` when source preparation fails. Managed region sync does not depend on Python importer tooling, QuackOSM, DuckDB or `tippecanoe`.
 
 ### Region shows `Sync interrupted by process restart` while a sync is still alive

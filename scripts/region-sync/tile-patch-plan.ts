@@ -1,5 +1,5 @@
 // A patch replaces complete tiles. Expand both invalidation and input selection
-// beyond Planetiler's default 4/256 tile buffer to include rounding/simplification.
+// beyond the 4/256 tile buffer (Manby -b4 and Planetiler's default) for rounding.
 const TILE_BUFFER = 8 / 256;
 const MAX_LATITUDE = 85.0511287798066;
 const DEFAULT_MAX_DIRTY_TILES = 20000;
@@ -49,7 +49,7 @@ function buildTilePatchPlan({ dirtyBounds, minZoom = 13, maxZoom = 16, maxDirtyT
       const x1 = Math.min(n - 1, Math.floor((box.east + 180) / 360 * n + TILE_BUFFER + 1e-8));
       const y0 = Math.max(0, Math.floor(latitudeToY(box.north, n) - TILE_BUFFER - 1e-8));
       const y1 = Math.min(n - 1, Math.floor(latitudeToY(box.south, n) + TILE_BUFFER + 1e-8));
-      // Planetiler renders world copies across the antimeridian. A tile at an
+      // Builders can render world copies across the antimeridian. A tile at an
       // edge also needs input from the opposite edge; leave that to a full build.
       if (x0 === 0 || x1 === n - 1 || y0 === 0 || y1 === n - 1) return full('buffer reaches world edge');
       if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxDirtyTiles) return full('dirty tile limit exceeded');

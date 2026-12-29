@@ -7,7 +7,53 @@ const {
   sendCompressedJson,
   toHttpDate
 } = require('../../src/lib/server/infra/http-cache.infra');
-const { parseRangeHeader } = require('../../src/lib/server/infra/pmtiles-stream.infra');
+const { parseRangeHeader, nginxArchiveUri, sendPmtiles } = require('../../src/lib/server/infra/pmtiles-stream.infra');
+
+test('nginx offload only accepts canonical published archives and ordinary proxy GETs', () => {
+  const request: { method: string; headers: Record<string, string> } = { method: 'GET', headers: { 'x-archimap-nginx': '1' } };
+  const enabled = { PMTILES_NGINX: 'true' };
+  const uri = (name, req = request, env = enabled) => nginxArchiveUri(req, '/data/' + name, '/data', env);
+  for (const file of ['cache/admin-regions.pmtiles', 'regions/buildings-region-city_2.pmtiles', 'regions/buildings-region-17.pmtiles']) {
+    assert.equal(uri(file), '/_archimap/' + file);
+    assert.equal(uri(file, request, { PMTILES_NGINX: 'false' }), null);
+    assert.equal(uri(file, { method: 'HEAD', headers: request.headers }), null);
+    assert.equal(uri(file, { method: 'GET', headers: {} }), null);
+    for (const headers of [{ 'if-none-match': '*' }, { 'if-range': 'a' }, { range: 'bytes=1-9999999999999999999' }]) {
+      assert.equal(uri(file, { ...request, headers: { ...request.headers, ...headers } }), null);
+    }
+  }
+  for (const file of ['../frontend/build/client/admin-regions.pmtiles', 'cache/other.pmtiles',
+    'regions/buildings-region-a.pmtiles.tmp', 'regions/buildings-region-a%2fb.pmtiles', 'regions/buildings-region-a?.pmtiles']) {
+    assert.equal(uri(file), null);
+  }
+});
+
+test('the proxy receives a validated internal redirect, while invalid ranges stay in the app', t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'archimap-accel-'));
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }));
+  const file = path.join(root, 'regions', 'buildings-region-test.pmtiles');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, 'fixture');
+  const send = range => {
+    const response = createJsonResponseStub();
+    sendPmtiles({ method: 'GET', headers: { range, 'x-archimap-nginx': '1' } }, response, file, {
+      dataDir: root, env: { PMTILES_NGINX: 'true' }
+    });
+    return response;
+  };
+  const ok = send('bytes=1-4');
+  assert.equal(ok.getHeader('X-Accel-Redirect'), '/_archimap/regions/buildings-region-test.pmtiles');
+  assert.equal(ok.getHeader('Content-Range'), undefined);
+  assert.equal(ok.getHeader('Content-Length'), undefined);
+  assert.equal(ok.statusCode, 200);
+  assert.ok(ok.ended);
+  const bad = send('bytes=7-');
+  assert.equal(bad.statusCode, 416);
+  assert.equal(bad.getHeader('Content-Range'), 'bytes */7');
+  assert.equal(bad.getHeader('X-Accel-Redirect'), undefined);
+});
 
 test('administrative tiles serve atomic worker updates from shared data with a bundled fallback', (t) => {
   const fs = require('node:fs');

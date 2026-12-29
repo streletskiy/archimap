@@ -107,25 +107,15 @@ async function runPostgres() {
     }
     await client.query('BEGIN');
     try {
-      if (process.env.FILTER_TAG_KEYS_REBUILD_FULL === 'true') {
-        await client.query('LOCK TABLE osm.building_contours IN SHARE MODE');
-        await client.query('TRUNCATE public.filter_tag_key_counts');
-        await client.query(`INSERT INTO public.filter_tag_key_counts (tag_key, feature_count)
-          SELECT key, count(*) FROM osm.building_contours bc
-          CROSS JOIN LATERAL unnest(public.archimap_filter_tag_keys(bc.tags_json)) AS key GROUP BY key`);
-      }
-      const result = await client.query('SELECT tag_key FROM public.filter_tag_key_counts WHERE feature_count > 0');
-      const keys = result.rows.map((row) => row.tag_key);
+      await client.query('LOCK TABLE osm.building_contours IN SHARE MODE');
+      await client.query('TRUNCATE public.filter_tag_key_counts');
+      await client.query(`INSERT INTO public.filter_tag_key_counts (tag_key, feature_count)
+        SELECT key, count(*) FROM osm.building_contours bc
+        CROSS JOIN LATERAL unnest(public.archimap_filter_tag_keys(bc.tags_json)) AS key GROUP BY key`);
       ensureHealthy();
-      await client.query('DELETE FROM filter_tag_keys_cache;');
-      const inserted = await client.query(
-        `
-        INSERT INTO filter_tag_keys_cache (tag_key, updated_at)
-        SELECT key, NOW()
-        FROM unnest($1::text[]) AS key
-      `,
-        [keys]
-      );
+      await client.query('DELETE FROM public.filter_tag_keys_cache');
+      const inserted = await client.query(`INSERT INTO public.filter_tag_keys_cache (tag_key, updated_at)
+        SELECT tag_key, NOW() FROM public.filter_tag_key_counts WHERE feature_count > 0`);
       await client.query('COMMIT');
       console.log(
         `[filter-tags] rebuild completed: ${Number(inserted.rowCount || 0)} keys in ${Date.now() - startedAt}ms`

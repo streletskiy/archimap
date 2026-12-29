@@ -1,12 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Client } = require('pg');
 const { exportRegionMembersToGeojsonNdjson } = require('../../scripts/region-sync/region-db');
+const { compatibleGeos } = require('../../scripts/region-sync/native-export');
 
 const databaseUrl = String(process.env.ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL || '').trim();
+const geoBin = String(process.env.ARCHIMAP_GEO_BIN || '').trim();
 const testOptions = { skip: !databaseUrl && 'ARCHIMAP_TILE_DIRTY_TEST_DATABASE_URL requires a migrated loopback test_* database' };
 
 async function fixture() {
@@ -35,9 +38,9 @@ async function fixture() {
   };
   const clean = () => client.query("UPDATE public.data_region_tile_state SET full_rebuild_required=false,dirty_bounds='[]' WHERE region_id=ANY($1::bigint[])", [regionIds]);
   const state = async (region = regionIds[0]) => (await client.query('SELECT * FROM public.data_region_tile_state WHERE region_id=$1', [region])).rows[0];
-  const exportRows = async (name, tileWindows = null) => {
+  const exportRows = async (name, tileWindows = null, env = process.env) => {
     const outputPath = path.join(directory, `${name}.ndjson`);
-    const result = await exportRegionMembersToGeojsonNdjson({ dbProvider: 'postgres', databaseUrl, regionId: regionIds[0], outputPath, tileWindows });
+    const result = await exportRegionMembersToGeojsonNdjson({ dbProvider: 'postgres', databaseUrl, regionId: regionIds[0], outputPath, tileWindows, env });
     const text = fs.readFileSync(outputPath, 'utf8').trim();
     return { result, rows: text ? text.split('\n').map(row => JSON.parse(row)) : [], text };
   };
@@ -178,6 +181,67 @@ test('subset export matches full canonical geometry/properties with off-window p
   } finally { await f.close(); }
 });
 
+test('binary COPY matches the cursor exporter with both native and PostGIS overlays', {
+  skip: testOptions.skip || (!geoBin && 'ARCHIMAP_GEO_BIN required')
+}, async () => {
+  assert.ok(path.isAbsolute(geoBin));
+  const version = execFileSync(geoBin, ['--version'], { encoding: 'utf8', env: {} }).match(/GEOS (\d+\.\d+\.\d+)/)?.[1];
+  assert.ok(version);
+  const f = await fixture();
+  const originalQuery = Client.prototype.query;
+  try {
+    const parent = await f.add(1, [10, 10, 20, 20], {
+      building: 'yes', 'building:colour': 'red', 'roof:shape': 'hipped', 'roof:direction': 'NW', 'building:levels': '5'
+    });
+    await f.add(2, [11, 11, 14, 14], { 'building:part': 'yes', 'building:levels': '2,5', 'roof:height': '1.2 m' });
+    await f.add(3, [13, 13, 16, 16], { building_part: 'yes', height: '8' });
+    await f.add(4, [17, 17, 18, 18], { 'building:part': 'yes' }, [f.regionIds[1]]);
+    await f.add(5, [30, 30, 31, 31]);
+    await f.add(6, [30, 30, 31, 31], { 'building:part': 'yes' });
+    await f.add(7, [40, 40, 41, 41]);
+    // CI can have a different GEOS version than the PostGIS container.
+    // Override only the version probe so both real overlay engines execute.
+    const databaseVersion = (await f.client.query('SELECT PostGIS_GEOS_Version() AS geos')).rows[0].geos;
+    let reportedVersion = version;
+    const copies = [];
+    Client.prototype.query = function (sql, ...args) {
+      if (typeof sql === 'string' && sql.includes('PostGIS_GEOS_Version()')) {
+        return Promise.resolve({ rows: [{ geos_version: reportedVersion }] });
+      }
+      if (sql?.text?.startsWith('COPY (')) copies.push(sql.text);
+      return originalQuery.call(this, sql, ...args);
+    };
+    for (const windows of [null, [{ west: 10.5, south: 10.5, east: 12.5, north: 12.5 }]]) {
+      const expected = await f.exportRows('cursor', windows, { ARCHIMAP_GEO_BIN: '' });
+      assert.deepEqual(expected.rows.filter(row => row.properties.feature_kind === 'building_remainder')
+        .map(row => row.properties.osm_id), [parent]);
+      assert.equal(expected.rows[1].properties.render_facade_color, '#ff0000');
+      for (reportedVersion of [version, '0.0.0', null]) {
+        copies.length = 0;
+        const actual = await f.exportRows('native', windows);
+        assert.equal(copies.length, 2);
+        assert.match(copies[1], reportedVersion === version ? /ST_AsBinary\(matches.parts\)/ : /ST_Difference/);
+        assert.deepEqual(actual.result, expected.result);
+        if (reportedVersion === version && !compatibleGeos(version, databaseVersion)) {
+          // A forced cross-version overlay can rotate rings. Compare every
+          // vertex after canonicalizing just the one derived polygon.
+          const { geometry, ...rest } = actual.rows.at(-1);
+          const { geometry: reference, ...expectedRest } = expected.rows.at(-1);
+          assert.deepEqual(actual.rows.slice(0, -1), expected.rows.slice(0, -1));
+          assert.deepEqual(rest, expectedRest);
+          const same = await f.client.query(`SELECT ST_OrderingEquals(
+            ST_Normalize(ST_GeomFromGeoJSON($1::text)), ST_Normalize(ST_GeomFromGeoJSON($2::text))) AS equal`,
+          [JSON.stringify(geometry), JSON.stringify(reference)]);
+          assert.equal(same.rows[0].equal, true);
+        } else {
+          assert.deepEqual(actual.rows, expected.rows);
+        }
+      }
+    }
+    await assert.rejects(f.exportRows('missing', null, { ARCHIMAP_GEO_BIN: geoBin + '.missing' }), { code: 'ENOENT' });
+  } finally { Client.prototype.query = originalQuery; await f.close(); }
+});
+
 test('export uses one database snapshot for parts, base rows and derived remainders', testOptions, async () => {
   const f = await fixture();
   const originalQuery = Client.prototype.query;
@@ -187,7 +251,8 @@ test('export uses one database snapshot for parts, base rows and derived remaind
     const before = await f.exportRows('before');
     let concurrentChange = false;
     Client.prototype.query = async function (sql, ...args) {
-      if (!concurrentChange && typeof sql === 'string' && sql.includes('DECLARE region_members_base_geojson_export_cursor')) {
+      // Both cursor and binary COPY exports have materialized the parts by this point.
+      if (!concurrentChange && typeof sql === 'string' && sql.includes('ANALYZE region_export_parts_tmp')) {
         concurrentChange = true;
         await originalQuery.call(f.client, `UPDATE osm.building_contours SET tags_json='{"building:part":"yes","height":"80"}',
           min_lon=15,max_lon=16,geom=ST_Multi(ST_MakeEnvelope(15,11,16,12,4326)) WHERE osm_id=$1`, [part]);

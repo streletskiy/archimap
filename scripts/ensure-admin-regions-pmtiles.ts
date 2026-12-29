@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { resolvePmtilesEngine } = require('./region-sync/manby');
+const { ADMIN_PMTILES_CONTRACT } = require('./build-admin-regions-pmtiles');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_INPUT = path.join(REPO_ROOT, 'frontend', 'build', 'client', 'admin-regions.geojson');
@@ -47,11 +49,14 @@ function readMetadata(metadataPath) {
   }
 }
 
-function buildRebuildReason({ mode, outputExists, metadata, inputSha256 }) {
+function buildRebuildReason({ mode, outputExists, metadata, inputSha256, engine }) {
   if (mode === 'always') return 'forced';
   if (!outputExists) return 'missing_output';
   if (!metadata) return 'missing_metadata';
   if (metadata.invalid) return 'invalid_metadata';
+  if (metadata.engine !== engine) return 'engine_changed';
+  if (metadata.contract !== ADMIN_PMTILES_CONTRACT || metadata.layer !== 'regions' ||
+      metadata.minZoom !== 0 || metadata.maxZoom !== 7) return 'contract_changed';
   if (
     String(metadata.inputSha256 || '')
       .trim()
@@ -62,13 +67,12 @@ function buildRebuildReason({ mode, outputExists, metadata, inputSha256 }) {
   return '';
 }
 
-function runPmtilesBuild({ inputPath, outputPath, metadataPath, planetilerBin }: LooseRecord) {
+function runPmtilesBuild({ inputPath, outputPath, metadataPath, engine, planetilerBin }: LooseRecord) {
   const args = [
     '--import',
     'tsx',
     'scripts/build-admin-regions-pmtiles.ts',
-    '--planetiler-bin',
-    planetilerBin,
+    ...(engine === 'planetiler' ? ['--planetiler-bin', planetilerBin] : []),
     '--input',
     inputPath,
     '--output',
@@ -81,7 +85,7 @@ function runPmtilesBuild({ inputPath, outputPath, metadataPath, planetilerBin }:
     cwd: REPO_ROOT,
     stdio: 'inherit',
     shell: false,
-    env: process.env
+    env: { ...process.env, PMTILES_ENGINE: engine }
   });
   if (result.status !== 0) {
     throw new Error(`build-admin-regions-pmtiles.ts exited with code ${result.status ?? 1}`);
@@ -110,6 +114,7 @@ async function ensureAdminRegionsPmtiles(options: LooseRecord = {}) {
     return { status: 'skipped', reason: 'missing_input' };
   }
 
+  const engine = resolvePmtilesEngine();
   // Both web and worker mount data; container-local build assets are only a fallback.
   if (!options.outputPath && !fs.existsSync(outputPath) && fs.existsSync(BUNDLED_OUTPUT)) {
     ensureParentDir(outputPath);
@@ -125,6 +130,7 @@ async function ensureAdminRegionsPmtiles(options: LooseRecord = {}) {
     mode,
     outputExists,
     metadata,
+    engine,
     inputSha256
   });
 
@@ -145,6 +151,7 @@ async function ensureAdminRegionsPmtiles(options: LooseRecord = {}) {
       inputPath,
       outputPath: stagedOutput,
       metadataPath: stagedMetadata,
+      engine,
       planetilerBin
     });
     const publishedMetadata = JSON.parse(fs.readFileSync(stagedMetadata, 'utf8'));

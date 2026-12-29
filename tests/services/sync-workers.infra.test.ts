@@ -444,6 +444,8 @@ test('managed sync workers start initial manual sync without waiting for upstrea
 test('managed sync workers refresh stale neighbor tiles after the queue drains', async () => {
   const children = [];
   const spawnArgs = [];
+  const childEnvs = [];
+  const engineOptions = { PMTILES_ENGINE: 'manby', MANBY_BIN: '/bin/manby', ARCHIMAP_GEO_BIN: '/bin/archimap-geo' };
   const successEvents = [];
   let staleRegionIds = [1];
   const dataSettingsService = createManagedDataSettingsService([
@@ -466,8 +468,9 @@ test('managed sync workers refresh stale neighbor tiles after the queue drains',
   ]);
 
   const workers = initSyncWorkersInfra({
-    spawn: (_exe, args) => {
+    spawn: (_exe, args, options) => {
       spawnArgs.push(args);
+      childEnvs.push(options.env);
       const child = createChildProcessStub();
       children.push(child);
       return child;
@@ -475,7 +478,7 @@ test('managed sync workers refresh stale neighbor tiles after the queue drains',
     processExecPath: process.execPath,
     syncRegionScriptPath: 'managed.ts',
     cwd: process.cwd(),
-    env: process.env,
+    env: { ...process.env, ...engineOptions },
     dataSettingsService,
     isShuttingDown: () => false,
     listStalePublishedRegionIds: async () => staleRegionIds,
@@ -503,6 +506,9 @@ test('managed sync workers refresh stale neighbor tiles after the queue drains',
   assert.equal(successEvents[0]?.region?.id, 2);
   assert.equal(successEvents[0]?.summary?.activeFeatureCount, 20);
   assert.deepEqual(spawnArgs[2].slice(-2), ['--region-id=1', '--refresh-tiles']);
+  for (const env of childEnvs) {
+    for (const [key, value] of Object.entries(engineOptions)) assert.equal(env[key], value);
+  }
 
   const pending = await workers.requestRegionSync(2, { triggerReason: 'manual', requestedBy: 'tester' });
   assert.equal(pending.run.status, 'queued');

@@ -317,6 +317,7 @@ function registerAppRoutes(deps) {
     const sharedArchive = path.join(dataDir, 'cache', 'admin-regions.pmtiles');
     const archive = fs.existsSync(sharedArchive) ? sharedArchive : path.join(frontendBuildDir, 'client', 'admin-regions.pmtiles');
     return sendPmtiles(req, res, archive, {
+      dataDir,
       cacheControl: 'public, max-age=300, stale-while-revalidate=120'
     });
   });
@@ -332,6 +333,7 @@ function registerAppRoutes(deps) {
     }
     const pmtilesPath = resolveExistingRegionPmtilesPath(dataDir, region) || resolveRegionPmtilesPath(dataDir, region);
     return sendPmtiles(req, res, pmtilesPath, {
+      dataDir,
       cacheControl: 'public, max-age=300, stale-while-revalidate=120'
     });
   });

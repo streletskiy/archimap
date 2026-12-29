@@ -1125,6 +1125,11 @@ async function applyRegionImportFromPostgresStage({
       if (changeSummary.changedFeatureCount > 0 || orphanDeletedCount > 0) {
         await writePostgresContourSummary(client, nextSummaryTotal, nextSummaryTotal > 0 ? runMarker : null);
       }
+      // The exporter and search workers start immediately, before autoanalyze
+      // sees a large new region. Small diffs keep the incremental path cheap.
+      if (insertedContourCount + orphanDeletedCount >= Math.max(50000, nextSummaryTotal * 0.1)) {
+        await client.query('ANALYZE osm.building_contours, public.data_region_memberships');
+      }
 
       let sourceSnapshotId = null;
       try {

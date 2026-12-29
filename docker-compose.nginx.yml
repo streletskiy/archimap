@@ -1,0 +1,39 @@
+# Add last, after docker-compose.yml and any resource override.
+services:
+  archimap:
+    ports: !reset []
+    environment:
+      PMTILES_NGINX: 'true'
+
+  tile-proxy:
+    image: ${PMTILES_NGINX_IMAGE:-nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8}
+    restart: unless-stopped
+    user: '1000:1000'
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    tmpfs:
+      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
+    mem_limit: 32m
+    memswap_limit: 32m
+    cpus: '0.5'
+    ports:
+      - '127.0.0.1:${PORT:-3252}:8080'
+    environment:
+      ARCHIMAP_PORT: ${PORT:-3252}
+    volumes:
+      - ./docker/pmtiles-nginx.conf.template:/etc/archimap.conf.template:ro
+      - ./data/regions:/archives/regions:ro
+      - ./data/cache:/archives/cache:ro
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        envsubst '$${ARCHIMAP_PORT}' < /etc/archimap.conf.template > /tmp/nginx.conf
+        exec nginx -c /tmp/nginx.conf -g 'daemon off;'
+    depends_on:
+      - archimap
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'

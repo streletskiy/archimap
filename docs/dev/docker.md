@@ -44,7 +44,7 @@ Reference: [`Dockerfile`](../../Dockerfile)
   - `frontend/build`
   - `frontend/static`
   - production `node_modules`
-  - `aria2` and Docker CLI; osm2pgsql and Planetiler run in their dedicated Compose sidecars
+  - `aria2`, `osmium`, `archimap-geo`, Manby and Docker CLI. Compose runs `osm2pgsql` separately. The [Planetiler profile](../runbook.md#switching-the-pmtiles-engine) adds an optional Java container.
   - no QuackOSM / DuckDB / Python importer / `tippecanoe` runtime dependency for managed region sync
 
 ## Cache Stability Rules
@@ -152,7 +152,9 @@ The `archimap` service also sets `pull_policy: never`. Compose therefore does no
 - for local source changes, rebuild explicitly with `docker compose up -d --build archimap`
 - for published releases, pull the image first (`docker pull streletskiy/archimap:<version>`) and then run `docker compose up -d`
 
-`admin-regions.pmtiles` is expected to be committed in the repository. The runtime container checks the served `admin-regions.geojson` hash on startup and rebuilds `admin-regions.pmtiles` with `planetiler` only when the archive is missing or out of date.
+The application image includes Manby and the native PostgreSQL exporter. The worker runs these binaries directly. The default stack contains `archimap`, `sync-worker`, `osm2pgsql`, `db-postgres` and `redis`. The [low-memory configuration](../performance/low-memory.md) adjusts limits for a small VPS.
+
+The committed `admin-regions.pmtiles` seeds the shared cache. On startup the worker compares the archive metadata with the served GeoJSON, selected engine and expected layer contract. It publishes the replacement to `data/cache/admin-regions.pmtiles` after a successful build. With `ADMIN_REGIONS_PMTILES_ON_START=auto`, a legacy metadata file triggers one refresh even if the input hash matches.
 
 ## PostgreSQL + PostGIS (default in Compose)
 
