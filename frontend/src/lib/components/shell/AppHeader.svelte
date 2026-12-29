@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { createPageStore } from '$lib/stores/page.svelte';
   import FilterIcon from '$lib/components/icons/FilterIcon.svelte';
+  import { BookMarked } from '@lucide/svelte';
+  import { collectionsOpen, collectionsCollapsed, hasPublishedBuildingLists, showCollections } from '$lib/stores/building-lists';
   import MenuIcon from '$lib/components/icons/MenuIcon.svelte';
   import SearchIcon from '$lib/components/icons/SearchIcon.svelte';
   import UiButton from '$lib/components/base/UiButton.svelte';
@@ -9,6 +11,7 @@
   import UserMenu from '$lib/components/shell/UserMenu.svelte';
   import { buildAccountUrl, buildAdminUrl, buildInfoUrl } from '$lib/client/section-routes';
   import { patchUrlState } from '$lib/client/urlState';
+  import { getRuntimeConfig } from '$lib/services/config';
   import { apiJson } from '$lib/services/http';
   import { buildingFilterLayers } from '$lib/stores/filters';
   import { clearSession, session, setSession } from '$lib/stores/auth';
@@ -75,6 +78,12 @@
     filterOpen = !filterOpen;
   }
 
+  function toggleCollections() {
+    closeFloatingPanels();
+    if ($collectionsOpen) collectionsCollapsed.set(!$collectionsCollapsed);
+    else showCollections();
+  }
+
   function closeFilter() {
     filterOpen = false;
     filterTrigger?.focus();
@@ -99,12 +108,17 @@
     }
   }
 
-  onMount(() => { void loadMe(); });
+  let publishedAtStartup = $state(false);
+  let showListsButton = $derived($session.user?.isAdmin || ($hasPublishedBuildingLists ?? publishedAtStartup));
+  onMount(() => {
+    publishedAtStartup = getRuntimeConfig().hasPublishedBuildingLists;
+    void loadMe();
+  });
   let hasAuthLink = $derived(['registerToken', 'resetToken', 'reset'].some((key) => $page.url.searchParams.has(key)));
   let currentPathname = $derived($page.url.pathname);
   let basePrefix = $derived(currentPathname === '/app' || currentPathname.startsWith('/app/') ? '/app' : '');
   let normalizedPathname = $derived(basePrefix ? (currentPathname.slice(basePrefix.length) || '/') : currentPathname);
-  let isMapRoute = $derived(normalizedPathname === '/');
+  let isMapRoute = $derived(normalizedPathname === '/' || isActive(normalizedPathname, '/lists'));
   $effect.pre(() => {
     if (!isMapRoute && filterOpen) {
       filterOpen = false;
@@ -120,7 +134,7 @@
   let termsHref = $derived(navHref(buildInfoUrl('/info', 'agreement').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
   let privacyHref = $derived(navHref(buildInfoUrl('/info', 'privacy').pathname, basePrefix, isMapRoute, $lastMapCamera, $buildingFilterLayers, $mapBuildings3dEnabled));
   let primaryLinks = $derived([
-    { href: mapHref, label: $t('header.map'), active: normalizedPathname === '/' },
+    { href: mapHref, label: $t('header.map'), active: isMapRoute },
     { href: infoHref, label: $t('header.info'), active: isActive(normalizedPathname, '/info') },
     ...($session.authenticated ? [{ href: accountHref, label: $t('header.profile'), active: isActive(normalizedPathname, '/account') }] : []),
     ...($session.user?.isAdmin ? [{ href: adminHref, label: $t('header.admin'), active: isActive(normalizedPathname, '/admin') }] : [])
@@ -160,6 +174,20 @@
 
     <div class="right-controls">
       {#if isMapRoute}
+        {#if showListsButton}
+          <button
+            type="button"
+            data-testid="collections-trigger"
+            class={['filter-trigger', { active: $collectionsOpen }]}
+            aria-label={$t('collections.title')}
+            title={$t('collections.title')}
+            aria-expanded={$collectionsOpen && !$collectionsCollapsed}
+            onclick={toggleCollections}
+          >
+            <BookMarked size={20} />
+            <span class="filter-trigger-title">{$t('collections.short')}</span>
+          </button>
+        {/if}
         <button
           type="button"
           bind:this={filterTrigger}
@@ -364,6 +392,7 @@
   .filter-trigger.has-rules {
     border-color: color-mix(in srgb, var(--accent) 32%, var(--panel-border));
   }
+  .filter-trigger.active { background: var(--accent-soft); color: var(--accent-ink); }
 
   .filter-trigger-title {
     font-size: 0.8rem;

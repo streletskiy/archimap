@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const { pickIntegrationPort } = require('./test-ports');
+const { checkBuildingLists, checkBuildingListAccess } = require('./building-lists');
 const { hasCdnReference } = require('../../scripts/cdn-references');
 
 function sleep(ms) {
@@ -191,6 +192,7 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
       assert.equal(appConfig.status, 200);
       const appConfigText = await appConfig.text();
       const appConfigPayload = parseAppConfigJsPayload(appConfigText);
+      assert.equal(appConfigPayload.hasPublishedBuildingLists, false);
       assert.equal(appConfigPayload.basemap.provider, 'carto');
       assert.equal(appConfigPayload.basemap.maptilerApiKey, '');
       assert.equal(appConfigPayload.basemap.customBasemapUrl, '');
@@ -243,10 +245,11 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
     });
 
     let csrfToken = '';
+    const adminPassword = crypto.randomUUID();
     await t.test('create master admin via CLI + login + csrf-protected profile update', async () => {
       await createMasterAdmin({
         email: 'admin@example.com',
-        password: '12345678',
+        password: adminPassword,
         firstName: 'Admin',
         lastName: 'User'
       });
@@ -256,7 +259,7 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           email: 'admin@example.com',
-          password: '12345678'
+          password: adminPassword
         })
       });
       assert.equal(login.status, 200);
@@ -1381,6 +1384,14 @@ test('integration: auth/csrf/admin/search/system endpoints', async (t) => {
       const renamedBody = await renamed.json();
       assert.equal(renamedBody.meta.cacheHit, true);
       assert.equal(renamedBody.items[0].id, 'new-contains-test');
+    });
+
+    await t.test('building lists require admin privileges and CSRF even for editors', async () => {
+      await checkBuildingListAccess({ baseUrl, callApi, tempRoot, adminPassword });
+    });
+
+    await t.test('building lists preserve edition membership, private drafts and photos', async () => {
+      await checkBuildingLists({ baseUrl, callApi, csrfToken, osmId: 101, tempRoot });
     });
   } finally {
     if (server.exitCode == null && server.signalCode == null) {

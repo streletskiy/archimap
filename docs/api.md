@@ -100,6 +100,38 @@ System notes:
   - Total contours + last update timestamp.
   - Cache: `Cache-Control: public, max-age=60`, `ETag`, `Last-Modified` (if available).
 
+## Building lists
+
+Lists are editorial records, separate from building edits and OSM synchronization. A category groups editions of a series. A list can also stand alone with `categoryId: null`. A building may appear once per list and can have different results, commentary and photos in other editions.
+
+- `GET /api/building-lists` returns `{ categories, lists, entries }` to everyone. It includes published lists, their entries and only categories represented by those lists.
+- `GET /api/admin/building-lists` includes drafts and empty categories. The entire admin namespace requires an administrator. A regular account with building edit permission is insufficient.
+- All records have a UUID `id` and integer `version`. Join the arrays using `list.categoryId` and `entry.listId`. Group entries by `(osmType, osmId)` when showing all editions on the map. The same building can have several results across editions.
+- Entries also contain `buildingName`, `available`, `lon`, `lat` and `photos[]` with `{ id, url, caption }`. Missing contours retain their editorial data with `available: false` and null coordinates. Skip them on the map.
+
+Administrators create records with `POST /api/admin/building-lists/:resource`, update one or more editable fields with `PUT /api/admin/building-lists/:resource/:id`, and remove records with `DELETE /api/admin/building-lists/:resource/:id?version=N`. Omitted fields on update retain their values. Include `x-csrf-token` on all writes and the current `version` in the JSON body for updates. Write responses return `{ id, version }`. A stale version returns `409 ERR_LIST_STALE`. Fetch the latest catalog before retrying.
+
+| Resource     | Writable fields and constraints                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `categories` | Required `title` (180 characters, unique after trimming and case normalization), optional `description` (5000). A nonempty category cannot be deleted.                                                                                                                                                                                                            |
+| `lists`      | Required `title` (180), optional `categoryId`, `description` (5000), `edition` (48), `period` (64), `published` (defaults to false). The title, edition and period must be unique together within a category. Number and period are free text, for example `XII` and `2021–2022`.                                                                                 |
+| `entries`    | Required on creation and immutable afterward: `listId`, `osmType` (`way` or `relation`), `osmId` (positive integer for an existing building). Optional `title` (180), `description` (5000), `nomination` (180), `status` (`participant` by default, `nominee` or `winner`), `rank` (null or 1–9999). Status and place are independent. Shared places are allowed. |
+
+When deleting a list also pass the admin catalog's current `contentRevision` as a query parameter. A changed set of entries or photo edits makes that snapshot stale and the server responds with 409. This check prevents cascading deletion of work added by another editor.
+
+### Entry photos
+
+- `POST /api/admin/building-lists/entries/:id/photos?version=N&caption=...` accepts raw image bytes, one file per request, with an optional URL-encoded caption (320 characters). Maximum 12 photos per entry, 20 MiB and 64 million pixels per file. JPEG, PNG, WebP, GIF, AVIF and TIFF are decoded and re-encoded as WebP. The longest side is limited to 2560 pixels.
+- `PUT /api/admin/building-lists/entries/:id/photos/:photoId` accepts `{ version, caption }`. `DELETE /api/admin/building-lists/entries/:id/photos/:photoId?version=N` removes the photo. All photo changes use and increment the **entry** version. Upload responses additionally include `photoId`.
+- Use the catalog's `url` for the image or append `?size=thumb` for a 480-pixel preview. `GET /api/building-lists/photos/:photoId` checks publication on every request. Hidden photos return `404`. Administrators can use `GET /api/admin/building-lists/photos/:photoId` for drafts.
+- Removing an entry deletes its photos. Removing a list deletes its entries and their photos. Unpublishing preserves all content.
+- An upload with `replaceId` replaces an existing photo of this entry atomically, including at the 12-image limit. A failed validation preserves the previous photo. Use the new `photoId` from the response.
+- Photo reads have separate per-IP limits of 600 thumbnails and 120 originals per minute.
+
+### Map links
+
+Open the catalog at `/lists`, all editions at `/lists/category/{categoryId}` or a single edition or standalone list at `/lists/{listId}`. The same routes work under `/app`. IDs stay valid after renaming or moving lists. The optional `entry` and `result` query parameters select an entry and a result filter. Shared links omit unrelated map and account parameters. Existing map links with `list` or `category` query parameters still open the corresponding view.
+
 ## Auth/admin/account
 
 - `GET /api/me`
@@ -253,6 +285,7 @@ System notes:
 
 - `GET /app-config.js`
   - Returns `window.__ARCHIMAP_CONFIG`.
+  - `hasPublishedBuildingLists` is true if at least one list is published. Drafts and empty categories never enable public navigation. Admins can open the list editor even when the flag is false.
   - Includes `basemap: { provider, maptilerApiKey, customBasemapUrl, customBasemapApiKey }`.
   - Invalid `maptiler` runtime config without a key is normalized back to `carto` so the client map still boots.
   - Invalid `custom` runtime config without a basemap URL is normalized back to `carto` so the client map still boots.

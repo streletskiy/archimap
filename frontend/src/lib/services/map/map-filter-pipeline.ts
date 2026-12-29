@@ -118,6 +118,7 @@ export function createFilterPipeline({
   map,
   mapDebug,
   getLayerIds,
+  getBuildingPartsVisible,
   getBuildingSourceConfigs,
   getSourceDataVersion,
   onStatusChange,
@@ -126,6 +127,7 @@ export function createFilterPipeline({
   map?: FilterMapLike | (() => FilterMapLike | null | undefined) | null | undefined;
   mapDebug?: FilterMapDebug | null | undefined;
   getLayerIds?: () => Partial<LayerIdsSnapshot> | LayerIdsSnapshot | null | undefined;
+  getBuildingPartsVisible?: () => boolean;
   getBuildingSourceConfigs?: () => FilterBuildingSourceConfig[] | null | undefined;
   getSourceDataVersion?: () => number | null | undefined;
   onStatusChange?: (status: FilterRuntimeStatus & { updatedAt: number }) => void;
@@ -273,6 +275,7 @@ export function createFilterPipeline({
   const filterDiffApplyStrategy = createFilterDiffApplyStrategy({
     resolveMap,
     resolveLayerIds,
+    getBuildingPartsVisible,
     getLatestFilterToken: () => latestFilterToken,
     patchState,
     debugFilterLog,
@@ -1096,6 +1099,7 @@ export function createFilterPipeline({
     refreshDebugState,
     registerFilterMoveEnd,
     reapplyFilteredHighlight: () => filterDiffApplyStrategy.reapplyFilteredHighlight(),
+    setCollectionHighlights: filterDiffApplyStrategy.setCollectionHighlights,
     scheduleFilterRefresh,
     scheduleFilterRulesRefresh
   };

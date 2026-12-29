@@ -8,6 +8,7 @@ import {
 const FALLBACK_CONFIG = Object.freeze({
   mapDefault: { lon: 44.0059, lat: 56.3269, zoom: 15 },
   buildingRegionsPmtiles: [],
+  hasPublishedBuildingLists: false,
   basemap: {
     provider: 'carto',
     maptilerApiKey: '',
@@ -95,6 +96,7 @@ export function getRuntimeConfig() {
     buildingRegionsPmtiles: Array.isArray(fromWindow?.buildingRegionsPmtiles)
       ? fromWindow.buildingRegionsPmtiles.map(normalizeRegionPmtiles).filter(Boolean)
       : FALLBACK_CONFIG.buildingRegionsPmtiles,
+    hasPublishedBuildingLists: fromWindow.hasPublishedBuildingLists === true,
     basemap: normalizeBasemapConfig(fromWindow?.basemap),
     mapSelection: {
       debug: Boolean(fromWindow?.mapSelection?.debug ?? FALLBACK_CONFIG.mapSelection.debug)

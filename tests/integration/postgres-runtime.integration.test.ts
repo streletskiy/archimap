@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Client } = require('pg');
 const { pickIntegrationPort } = require('./test-ports');
+const { checkBuildingLists } = require('./building-lists');
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -814,6 +815,30 @@ test('postgres runtime: auth/admin flow and no sqlite file creation', async (t) 
         assert.equal(filterDataBody.items[0]?.archiInfo?.updated_by, adminEmail);
       } finally {
         await cleanupUserEditFixtures(databaseUrl, editFixtures);
+        await cleanupFilterFixtures(databaseUrl, fixtures);
+      }
+    });
+
+    await t.test('building lists preserve edition membership, private drafts and photos in postgres', async () => {
+      const osmId = Number(`96${String(Date.now()).slice(-8)}`);
+      const fixtures = [
+        {
+          osmType: 'way',
+          osmId,
+          tags: { building: 'yes', name: 'Integration test building' },
+          geometryJson:
+            '{"type":"Polygon","coordinates":[[[37.6,55.7],[37.61,55.7],[37.61,55.71],[37.6,55.71],[37.6,55.7]]]}',
+          minLon: 37.6,
+          minLat: 55.7,
+          maxLon: 37.61,
+          maxLat: 55.71,
+          archiInfo: null
+        }
+      ];
+      try {
+        await upsertFilterFixtures(databaseUrl, fixtures);
+        await checkBuildingLists({ baseUrl, callApi, csrfToken, osmId });
+      } finally {
         await cleanupFilterFixtures(databaseUrl, fixtures);
       }
     });

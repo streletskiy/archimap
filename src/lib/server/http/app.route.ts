@@ -54,6 +54,7 @@ function registerAppRoutes(deps) {
     getBuildInfo,
     getAppVersion,
     loadEffectiveGeneralConfig,
+    hasPublishedBuildingLists,
     registrationEnabled,
     getRegistrationEnabled,
     dataSettingsService,
@@ -158,9 +159,12 @@ function registerAppRoutes(deps) {
 
   app.get('/app-config.js', publicApiRateLimiter, async (req, res) => {
     const mapDefault = normalizeMapConfig();
-    const regionalPmtiles = await getAvailableRegionPmtiles();
+    const [regionalPmtiles, effectiveBasemapSettings, listsAvailable] = await Promise.all([
+      getAvailableRegionPmtiles(),
+      getEffectiveBasemapSettings(),
+      hasPublishedBuildingLists()
+    ]);
     const buildInfo = getBuildInfo();
-    const effectiveBasemapSettings = await getEffectiveBasemapSettings();
     const generalConfig = effectiveBasemapSettings.config;
     const mapSelection = {
       debug: String(process.env.MAP_SELECTION_ATOMIC_DEBUG || '').trim() === 'true'
@@ -179,6 +183,7 @@ function registerAppRoutes(deps) {
       `window.__ARCHIMAP_CONFIG = ${JSON.stringify({
         mapDefault,
         buildingRegionsPmtiles: regionalPmtiles,
+        hasPublishedBuildingLists: listsAvailable,
         buildInfo,
         auth,
         basemap,
@@ -300,7 +305,7 @@ function registerAppRoutes(deps) {
   app.get('/api/basemaps/glyphs/:fontstack/:range', sendLocalBasemapGlyph);
   app.get('/basemaps-assets/fonts/:fontstack/:range', sendLocalBasemapGlyph);
 
-  app.get(['/', /^\/(?:admin|account|info|app)(?:\/.*)?$/], async (req, res, next) => {
+  app.get(['/', /^\/(?:admin|account|info|app|lists)(?:\/.*)?$/], async (req, res, next) => {
     if (!fs.existsSync(frontendIndexPath)) {
       return invokeSvelteNodeHandler(req, res, next);
     }

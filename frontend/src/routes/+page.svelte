@@ -8,6 +8,10 @@
   import { buildingFilterLayers, resetBuildingFilterLayers, setBuildingFilterLayers } from '$lib/stores/filters';
   import { session } from '$lib/stores/auth';
   import {
+    collectionsOpen, collectionScope, collectionPicking, collectionEditor, scopedEntries,
+    restoreCollections, closeCollections, showCollections, showEntry
+  } from '$lib/stores/building-lists';
+  import {
     mapBearing,
     mapBuildings3dEnabled,
     mapCenter,
@@ -59,6 +63,7 @@
     searchManager.start();
     urlStateMounted = true;
     const onPopState = () => {
+      restoreCollections();
       applyUrlStateFromLocation();
     };
     window.addEventListener('popstate', onPopState);
@@ -66,12 +71,14 @@
       window.removeEventListener('popstate', onPopState);
     };
     queueMicrotask(() => {
+      if (urlStateMounted) restoreCollections();
       applyUrlStateFromLocation();
     });
     await loadMapCanvas();
   });
 
   onDestroy(() => {
+    if (urlStateMounted) closeCollections(false);
     urlStateMounted = false;
     removePopstateListener?.();
     removePopstateListener = null;
@@ -81,12 +88,32 @@
   });
 
   function onBuildingClick(building) {
+    if (pickForCollection(building)) return;
     buildingDetailsManager.selectBuilding(building);
+  }
+
+  function pickForCollection(building) {
+    if (!$collectionPicking || !$session.user?.isAdmin || !$collectionScope.listId || $collectionEditor ||
+      building?.shiftKey || building?.featureKind === 'building_part' || building?.feature?.properties?.source === 'overpass') return false;
+    const { osmType, osmId } = building;
+    const entry = $scopedEntries.find(e => e.osmType === osmType && e.osmId === Number(osmId));
+    if ($buildingModalOpen) closeBuildingSelection();
+    if (entry) {
+      showEntry(entry);
+    } else {
+      const { listId } = $collectionScope;
+      showCollections({ listId }, false);
+      collectionEditor.set({
+        kind: 'entry', listId,
+        building: { osmType, osmId:Number(osmId), buildingName:building.name || building.address || '' }
+      });
+    }
+    return true;
   }
 
   async function onSelectSearchResult(item) {
     if (!item?.osmType || !item?.osmId) return;
-    if (Number.isFinite(Number(item?.lon)) && Number.isFinite(Number(item?.lat))) {
+    if (item.lon != null && item.lat != null && Number.isFinite(Number(item.lon)) && Number.isFinite(Number(item.lat))) {
       requestMapFocus({
         lon: Number(item.lon),
         lat: Number(item.lat),
@@ -97,14 +124,13 @@
       });
     }
     closeSearchModal();
+    if (pickForCollection(item)) return;
     buildingDetailsManager.selectBuilding(item);
   }
 
   function closeBuildingSelection() {
     buildingDetailsManager.clearSelection();
-    urlStateManager.handleManualBuildingClose({
-      mapReady: $mapReady
-    });
+    urlStateManager.handleManualBuildingClose();
   }
 
   async function onSaveBuildingEdit(edit) {
@@ -157,6 +183,13 @@
   <MapCanvasComponent {onBuildingClick} />
 {:else}
   <div class="map-loading">{#if mapImportFailed}<p role="alert">{$t('mapPage.loadFailed')}</p><UiButton onclick={loadMapCanvas}>{$t('common.retry')}</UiButton>{:else}{$t('mapPage.mapLoading')}{/if}</div>
+{/if}
+{#if $collectionsOpen}
+  {#await import('$lib/components/collections/CollectionsPanel.svelte') then panel}
+    <panel.default onbuilding={onSelectSearchResult} />
+  {:catch}
+    <div class="editor-load-error" role="alert">{$t('common.loadFailed')} <UiButton onclick={() => closeCollections()}>{$t('common.close')}</UiButton></div>
+  {/await}
 {/if}
 {#if $buildingModalOpen}
 {#key editorLoadAttempt}

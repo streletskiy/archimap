@@ -1,6 +1,7 @@
 import {
   EMPTY_LAYER_FILTER,
   applyFilterPaintHighlight,
+  deriveOsmKeysFromIds,
   normalizeFilterPaintColorGroups
 } from '../../components/map/filter-highlight-utils.js';
 import { applyFilterFallbackMarkerGroups } from './filter-fallback-marker-utils.js';
@@ -180,6 +181,8 @@ export function createFilterDiffApplyStrategy({
   getCurrentPhase?: () => string | null | undefined;
   highlightMode?: string;
 } = {}) {
+  let collectionGroups: FilterColorGroup[] = [];
+  let collectionKeys: string[] = [];
   let filteredColorGroups: FilterColorGroup[] = [];
   let filteredMarkerGroups: MarkerGroup[] = [];
   let lastAppliedMarkerGroups: MarkerGroup[] = [];
@@ -196,6 +199,7 @@ export function createFilterDiffApplyStrategy({
 
   function applyProvisionalFloorHighlight(prepared) {
     provisionalFloorPrepared = prepared;
+    if (collectionGroups.length) return false;
     const applied = applyFloorPreview({
       map: resolveMap?.(),
       layerIds: getHighlightLayerIds(),
@@ -226,96 +230,58 @@ export function createFilterDiffApplyStrategy({
       (meta.forceStaticPaintProperties == null &&
         (layerSignature !== lastAppliedHighlightLayerSignature || renderMode !== lastAppliedRenderMode))
     );
-    let buildingHighlightResult;
-    let buildingPartHighlightResult;
-    let markerResult = { active: false, groupCount: 0, pointCount: 0, previousCount: 0 };
-
-    if (renderMode === 'markers') {
-      applyBuildingLayerFilters({
-        map,
-        layerIds,
-        featureIds: [],
-        active: false
-      });
-      buildingHighlightResult = applyFilterPaintHighlight({
-        map,
-        normalizedColorGroups: [],
-        previousActive,
-        forceStaticPaintProperties: staticPaintProperties,
-        extrusionLayerIds: layerIds.filterHighlightExtrusionLayerIds,
-        fillLayerIds: layerIds.filterHighlightFillLayerIds,
-        lineLayerIds: layerIds.filterHighlightLineLayerIds,
-        additionalFilterExpression: buildRegionBuildingLayerFilterExpression({
-          featureKind: BUILDING_FEATURE_KIND,
-          active: false,
-          hideBaseWhenParts: buildingPartsVisible
-        })
-      });
-      buildingPartHighlightResult = applyFilterPaintHighlight({
-        map,
-        normalizedColorGroups: [],
-        previousActive,
-        forceStaticPaintProperties: staticPaintProperties,
-        extrusionLayerIds: layerIds.buildingPartFilterHighlightExtrusionLayerIds,
-        fillLayerIds: layerIds.buildingPartFilterHighlightFillLayerIds,
-        lineLayerIds: layerIds.buildingPartFilterHighlightLineLayerIds,
-        additionalFilterExpression: buildRegionBuildingLayerFilterExpression({
-          featureKind: BUILDING_PART_FEATURE_KIND,
-          active: false
-        })
-      });
-      markerResult = applyFilterFallbackMarkerGroups({
-        map,
-        groups: filteredMarkerGroups,
-        previousGroups: lastAppliedMarkerGroups
-      });
-      lastAppliedMarkerGroups = filteredMarkerGroups;
-    } else {
-      applyBuildingLayerFilters({
-        map,
-        layerIds,
-        featureIds: nextFeatureIds,
-        active: nextFeatureIds.length > 0
-      });
-
-      buildingHighlightResult = applyFilterPaintHighlight({
-        map,
-        normalizedColorGroups: filteredColorGroups,
-        previousActive,
-        forceStaticPaintProperties: staticPaintProperties,
-        extrusionLayerIds: layerIds.filterHighlightExtrusionLayerIds,
-        fillLayerIds: layerIds.filterHighlightFillLayerIds,
-        lineLayerIds: layerIds.filterHighlightLineLayerIds,
-        additionalFilterExpression: buildRegionBuildingLayerFilterExpression({
-          featureKind: BUILDING_FEATURE_KIND,
-          active: false,
-          hideBaseWhenParts: buildingPartsVisible
-        })
-      });
-      buildingPartHighlightResult = applyFilterPaintHighlight({
-        map,
-        normalizedColorGroups: filteredColorGroups,
-        previousActive,
-        forceStaticPaintProperties: staticPaintProperties,
-        extrusionLayerIds: layerIds.buildingPartFilterHighlightExtrusionLayerIds,
-        fillLayerIds: layerIds.buildingPartFilterHighlightFillLayerIds,
-        lineLayerIds: layerIds.buildingPartFilterHighlightLineLayerIds,
-        additionalFilterExpression: buildRegionBuildingLayerFilterExpression({
-          featureKind: BUILDING_PART_FEATURE_KIND,
-          active: false
-        })
-      });
-      applyFilterFallbackMarkerGroups({
-        map,
-        groups: [],
-        previousGroups: lastAppliedMarkerGroups
-      });
-      lastAppliedMarkerGroups = [];
-    }
+    // Collection membership is independent of the viewport filter cache. Compose
+    // only the paint, keeping the OSM count and unrelated building parts intact.
+    const markersOnly = renderMode === 'markers';
+    const regular = markersOnly ? [] : filteredColorGroups;
+    const groups = collectionGroups.length
+      ? normalizeFilterPaintColorGroups([...collectionGroups, ...regular])
+      : regular;
+    applyBuildingLayerFilters({
+      map,
+      layerIds,
+      featureIds: markersOnly ? [] : nextFeatureIds,
+      active: !markersOnly && nextFeatureIds.length > 0
+    });
+    const kind = buildRegionBuildingLayerFilterExpression({
+      featureKind: BUILDING_FEATURE_KIND,
+      hideBaseWhenParts: buildingPartsVisible
+    });
+    // The full outline can be hidden under individually modelled building parts.
+    // Include it for listed buildings, even if they have no remainder polygon.
+    const outline = buildingPartsVisible && collectionGroups.length
+      ? ['any', kind, ['match', ['get', 'osm_key'], collectionKeys, true, false]]
+      : kind;
+    const paint = {
+      map,
+      normalizedColorGroups: groups,
+      previousActive,
+      forceStaticPaintProperties: staticPaintProperties
+    };
+    const buildingHighlightResult = applyFilterPaintHighlight({
+      ...paint,
+      extrusionLayerIds: layerIds.filterHighlightExtrusionLayerIds,
+      fillLayerIds: layerIds.filterHighlightFillLayerIds,
+      lineLayerIds: layerIds.filterHighlightLineLayerIds,
+      additionalFilterExpression: outline
+    });
+    const buildingPartHighlightResult = applyFilterPaintHighlight({
+      ...paint,
+      extrusionLayerIds: layerIds.buildingPartFilterHighlightExtrusionLayerIds,
+      fillLayerIds: layerIds.buildingPartFilterHighlightFillLayerIds,
+      lineLayerIds: layerIds.buildingPartFilterHighlightLineLayerIds,
+      additionalFilterExpression: buildRegionBuildingLayerFilterExpression({ featureKind: BUILDING_PART_FEATURE_KIND })
+    });
+    const markerResult = applyFilterFallbackMarkerGroups({
+      map,
+      groups: markersOnly ? filteredMarkerGroups : [],
+      previousGroups: lastAppliedMarkerGroups
+    });
+    lastAppliedMarkerGroups = markersOnly ? filteredMarkerGroups : [];
     // A single group paints a constant on a filtered layer. The roof mesh
     // contains every visible feature, so it also needs the membership test.
     const { colorExpression, membershipExpression } = buildingHighlightResult;
-    setRoofFilter(map, renderMode === 'markers' || !buildingHighlightResult.active
+    setRoofFilter(map, !buildingHighlightResult.active
       ? null
       : typeof colorExpression === 'string'
         ? ['case', membershipExpression, colorExpression, 'transparent']
@@ -503,11 +469,20 @@ export function createFilterDiffApplyStrategy({
     });
   }
 
+  function setCollectionHighlights(groups: FilterColorGroup[]) {
+    const next = normalizeFilterPaintColorGroups(groups);
+    if (areHighlightColorGroupsEqual(collectionGroups, next)) return;
+    collectionGroups = next;
+    collectionKeys = next.flatMap(group => deriveOsmKeysFromIds(group.ids));
+    reapplyFilteredHighlight();
+  }
+
   function getFilteredFeatureCount() {
     return filteredFeatureCount;
   }
 
   return {
+    setCollectionHighlights,
     applyProvisionalFloorHighlight,
     applyFilteredFeaturePaintGroups,
     clearFilteredHighlight,

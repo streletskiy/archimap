@@ -29,11 +29,11 @@ function createRateLimiterFactory(options: LooseRecord = {}) {
   }, 60000);
   if (typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
 
-  function createSimpleRateLimiter({ windowMs, maxRequests, message, prefix }) {
+  function createSimpleRateLimiter({ windowMs, maxRequests, message, prefix, perPath = true }) {
     const safePrefix = prefix || `rl${++instanceCounter}:`;
 
     return async (req, res, next) => {
-      const key = `${safePrefix}${req.ip || 'unknown'}:${req.path}`;
+      const key = `${safePrefix}${req.ip || 'unknown'}:${perPath ? req.path : ''}`;
       const now = Date.now();
 
       if (useRedis && redisClient?.isReady) {

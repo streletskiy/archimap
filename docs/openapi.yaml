@@ -73,6 +73,379 @@ paths:
       responses:
         '200':
           description: Session state
+  /api/building-lists:
+    get:
+      summary: Read published building lists, their entries and referenced categories
+      responses:
+        '200':
+          description: Building list catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildingListCatalog'
+  /api/building-lists/photos/{photoId}:
+    get:
+      summary: Read a published building list photo
+      parameters:
+        - $ref: '#/components/parameters/ListPhotoId'
+        - in: query
+          name: size
+          schema: { type: string, enum: [thumb] }
+          description: Request a thumbnail with a maximum side of 480 pixels
+      responses:
+        '200':
+          description: WebP image
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        '400':
+          description: Invalid photo ID or size
+        '404':
+          description: Photo not found or unpublished
+  /api/admin/building-lists:
+    get:
+      summary: Read the admin catalog including drafts and empty categories
+      responses:
+        '200':
+          description: Building list catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildingListCatalog'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+  /api/admin/building-lists/photos/{photoId}:
+    get:
+      summary: Read a building list photo, including drafts, as an administrator
+      parameters:
+        - $ref: '#/components/parameters/ListPhotoId'
+        - in: query
+          name: size
+          schema: { type: string, enum: [thumb] }
+          description: Request a thumbnail with a maximum side of 480 pixels
+      responses:
+        '200':
+          description: WebP image
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        '400':
+          description: Invalid photo ID or size
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Photo not found
+  /api/admin/building-lists/categories:
+    post:
+      summary: Create a category
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ListCategoryFields'
+                - required: [title]
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Duplicate record
+  /api/admin/building-lists/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+    put:
+      summary: Update a category
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ListVersion'
+                - $ref: '#/components/schemas/ListCategoryFields'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Duplicate record or stale version
+    delete:
+      summary: Delete an empty category
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+        - $ref: '#/components/parameters/ListVersion'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Stale version or category still contains lists
+  /api/admin/building-lists/lists:
+    post:
+      summary: Create a list
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BuildingListFields'
+                - required: [title]
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Duplicate record
+  /api/admin/building-lists/lists/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+    put:
+      summary: Update a list
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ListVersion'
+                - $ref: '#/components/schemas/BuildingListFields'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Duplicate record or stale version
+    delete:
+      summary: Delete a list with its entries and photos
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+        - $ref: '#/components/parameters/ListVersion'
+        - in: query
+          name: contentRevision
+          required: true
+          description: Snapshot of the list entries from the most recent admin catalog.
+          schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Stale version
+  /api/admin/building-lists/entries:
+    post:
+      summary: Create an entry
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewListEntry'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Duplicate record
+  /api/admin/building-lists/entries/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+    put:
+      summary: Update an entry without changing its building or list
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ListVersion'
+                - $ref: '#/components/schemas/ListEntryFields'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Duplicate record or stale version
+    delete:
+      summary: Delete an entry with its photos
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+        - $ref: '#/components/parameters/ListVersion'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Stale version
+  /api/admin/building-lists/entries/{id}/photos:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+    post:
+      summary: Upload one photo and increment the entry version
+      description: Up to 12 images per entry. Raw JPEG, PNG, WebP, GIF, AVIF or TIFF up to 20 MiB and 64 million pixels. The response includes photoId.
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+        - $ref: '#/components/parameters/ListVersion'
+        - in: query
+          name: caption
+          schema: { type: string, maxLength: 320 }
+        - in: query
+          name: replaceId
+          description: Atomically replace this existing photo of the entry after validating the upload.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Stale entry version or photo limit reached
+        '413':
+          description: Image exceeds the size limit
+        '415':
+          description: Unsupported image or invalid bytes
+  /api/admin/building-lists/entries/{id}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/ListId'
+      - $ref: '#/components/parameters/ListPhotoId'
+    put:
+      summary: Replace a photo caption and increment the entry version
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ListVersion'
+                - type: object
+                  required: [caption]
+                  properties:
+                    caption: { type: string, maxLength: 320 }
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Stale entry version
+    delete:
+      summary: Delete a photo and increment the entry version
+      parameters:
+        - $ref: '#/components/parameters/ListCsrf'
+        - $ref: '#/components/parameters/ListVersion'
+      responses:
+        '200':
+          $ref: '#/components/responses/ListMutation'
+        '400':
+          description: Invalid fields or version
+        '401':
+          description: Unauthorized
+        '403':
+          description: Admin required
+        '404':
+          description: Record or referenced object not found
+        '409':
+          description: Stale entry version
   /api/building/{osmType}/{osmId}:
     get:
       summary: Get building GeoJSON feature by OSM id
@@ -878,7 +1251,7 @@ paths:
       summary: Get runtime JS config payload
       responses:
         '200':
-          description: window.__ARCHIMAP_CONFIG bootstrap payload, including `basemap` runtime settings and available region PMTiles metadata. Custom basemap TileJSON and tile requests are served through same-origin proxy routes, while sprite and glyph assets are served from local static files.
+          description: window.__ARCHIMAP_CONFIG bootstrap payload, including `basemap` runtime settings, available region PMTiles metadata and the boolean `hasPublishedBuildingLists` indicating whether at least one building list is published. Custom basemap TileJSON and tile requests are served through same-origin proxy routes, while sprite and glyph assets are served from local static files.
   /api/filter-presets:
     get:
       summary: Get public runtime filter presets
@@ -1828,3 +2201,127 @@ paths:
           description: Access denied
         '409':
           description: Edit is no longer pending review
+components:
+  parameters:
+    ListCsrf:
+      in: header
+      name: x-csrf-token
+      required: true
+      schema: { type: string }
+    ListId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    ListPhotoId:
+      in: path
+      name: photoId
+      required: true
+      schema: { type: string, format: uuid }
+    ListVersion:
+      in: query
+      name: version
+      required: true
+      description: Current record version, using the entry version for photo changes
+      schema: { type: integer, minimum: 1 }
+  responses:
+    ListMutation:
+      description: Saved version or version at deletion. Photo changes return the parent entry ID and version.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ListRecord'
+              - type: object
+                properties:
+                  photoId: { type: string, format: uuid }
+  schemas:
+    ListVersion:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+    ListRecord:
+      allOf:
+        - $ref: '#/components/schemas/ListVersion'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    ListCategoryFields:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 180 }
+        description: { type: string, maxLength: 5000 }
+    BuildingListFields:
+      allOf:
+        - $ref: '#/components/schemas/ListCategoryFields'
+        - type: object
+          properties:
+            categoryId: { type: [string, 'null'], format: uuid }
+            edition: { type: string, maxLength: 48 }
+            period: { type: string, maxLength: 64 }
+            published: { type: boolean, default: false }
+    ListEntryFields:
+      type: object
+      properties:
+        title: { type: string, maxLength: 180 }
+        description: { type: string, maxLength: 5000 }
+        nomination: { type: string, maxLength: 180 }
+        status: { type: string, enum: [participant, nominee, winner], default: participant }
+        rank: { type: [integer, 'null'], minimum: 1, maximum: 9999 }
+    NewListEntry:
+      allOf:
+        - $ref: '#/components/schemas/ListEntryFields'
+        - type: object
+          required: [listId, osmType, osmId]
+          properties:
+            listId: { type: string, format: uuid }
+            osmType: { type: string, enum: [way, relation] }
+            osmId: { type: integer, minimum: 1 }
+    BuildingListCatalog:
+      type: object
+      required: [categories, lists, entries]
+      properties:
+        categories:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ListRecord'
+              - $ref: '#/components/schemas/ListCategoryFields'
+              - required: [title, description]
+        lists:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ListRecord'
+              - $ref: '#/components/schemas/BuildingListFields'
+              - required: [title, description, categoryId, edition, period, published]
+                properties:
+                  contentRevision:
+                    description: Admin-only snapshot required to delete a list.
+                    type: string
+                    pattern: '^[a-f0-9]{64}$'
+        entries:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ListRecord'
+              - $ref: '#/components/schemas/NewListEntry'
+              - type: object
+                required: [buildingName, available, lon, lat, photos]
+                properties:
+                  buildingName: { type: string }
+                  available: { type: boolean }
+                  lon: { type: [number, 'null'] }
+                  lat: { type: [number, 'null'] }
+                  photos:
+                    type: array
+                    maxItems: 12
+                    items:
+                      type: object
+                      required: [id, url, caption]
+                      properties:
+                        id: { type: string, format: uuid }
+                        url: { type: string, format: uri-reference }
+                        caption: { type: string, maxLength: 320 }
